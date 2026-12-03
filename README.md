@@ -67,3 +67,9 @@ Minecraft 26.1.2 NeoForge，模组版本 1.0.0，modid `sfmwv`，包名 `com.pur
 ```
 
 发布 JAR 位于 `build/libs/`。服务端 GameTest 和客户端测试覆盖标签、逐面过滤、手改代码回读、模拟和磁盘保存。客户端测试使用 `build/client-test/` 独立世界。
+
+## 许可证
+
+WorldView 源码采用 Mozilla Public License 2.0（MPL-2.0）。[许可证全文](LICENSE)
+
+Gradle Wrapper 沿用 Apache License 2.0。[许可证全文](https://www.apache.org/licenses/LICENSE-2.0)
