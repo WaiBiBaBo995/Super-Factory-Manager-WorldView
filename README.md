@@ -2,7 +2,7 @@
 
 ![WorldView 版本 1.0.0](https://img.shields.io/badge/WorldView-1.0.0-2962ff)
 ![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%2026.1.2-4c8c2b)
-![保留所有权利](https://img.shields.io/badge/License-All%20Rights%20Reserved-lightgrey)
+[![MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-blue)](LICENSE)
 
 Super Factory Manager WorldView（`sfmwv`）为 Super Factory Manager（SFM）添加了世界编辑器。在工厂管理器里查看线缆和设备、按面配置资源的提取与送入、预览运输过程，再把生成的 SFML 写入程序磁盘。
 
@@ -96,4 +96,6 @@ GameTest 覆盖管理器搬运、双端过滤、手写代码回读、辅助标�
 
 ## 许可证
 
-WorldView 的模组元数据标记为 **All Rights Reserved**（保留所有权利）。
+WorldView 源码采用 Mozilla Public License 2.0（MPL-2.0）。[许可证全文](LICENSE)
+
+Gradle Wrapper 沿用 Apache License 2.0。[许可证全文](https://www.apache.org/licenses/LICENSE-2.0)
