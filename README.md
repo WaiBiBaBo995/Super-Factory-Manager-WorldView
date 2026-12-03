@@ -1,5 +1,7 @@
 # Super Factory Manager WorldView
 
+**简体中文** · [English](README.en.md)
+
 ![WorldView 版本 1.0.0](https://img.shields.io/badge/WorldView-1.0.0-2962ff)
 ![Minecraft](https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1%20%7C%2026.1.2-4c8c2b)
 [![MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-blue)](LICENSE)
