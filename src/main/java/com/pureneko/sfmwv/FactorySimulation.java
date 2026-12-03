@@ -94,7 +94,7 @@ final class FactorySimulation {
                 new SFMLParser(
                         new CommonTokenStream(new SFMLLexer(CharStreams.fromString(source))));
         var tree = parser.program();
-        if (parser.getNumberOfSyntaxErrors() != 0) throw new IllegalArgumentException("SFML 语法错误");
+        if (parser.getNumberOfSyntaxErrors() != 0) throw new EditorError("sfml_syntax");
         program = ast.visitProgram(tree);
         for (var t : tree.trigger()) {
             if (t instanceof SFMLParser.TimerTriggerContext timer)
@@ -118,7 +118,7 @@ final class FactorySimulation {
         if (clock.interval == null) return Long.MAX_VALUE;
         var interval = clock.interval;
         int period = interval.ticks();
-        if (period <= 0) throw new IllegalArgumentException("无效的触发周期");
+        if (period <= 0) throw new EditorError("trigger_period");
         long phase = interval.alignment() == Interval.IntervalAlignment.GLOBAL ? worldStart : 0;
         return time + 1 + Math.floorMod(interval.offset() - (phase + time + 1), period);
     }
@@ -133,7 +133,7 @@ final class FactorySimulation {
 
     SimulationFrame advance(long tick, boolean pulse) {
         if (stopped || tick <= time || tick > next() || (!pulse && tick != next()))
-            throw new IllegalArgumentException("模拟时钟已失效");
+            throw new EditorError("simulation_clock");
         trace.clear();
         work = 0;
         this.pulse = pulse;
@@ -174,16 +174,20 @@ final class FactorySimulation {
             return new SimulationFrame(id, time, next(), List.copyOf(trace), "");
         } catch (RuntimeException ex) {
             stopped = true;
-            String reason = Objects.toString(ex.getMessage(), ex.getClass().getSimpleName());
+            var reason = EditorError.describe(ex, "simulation_failed");
             if (trace.isEmpty() || trace.getLast().number() != line)
                 trace.add(new Line(line, sourceLines[line - 1], List.of(), List.of(), ""));
             return new SimulationFrame(
-                    id, time, Long.MAX_VALUE, List.copyOf(trace), "第 " + line + " 行：" + reason);
+                    id,
+                    time,
+                    Long.MAX_VALUE,
+                    List.copyOf(trace),
+                    EditorError.encode(EditorError.message("at_line", line, reason)));
         }
     }
 
     private void budget() {
-        if (++work > 200000) throw new IllegalArgumentException("此触发块超出单步模拟上限");
+        if (++work > 200000) throw new EditorError("step_budget");
     }
 
     private ASTNode node(ParserRuleContext ctx) {
@@ -192,7 +196,7 @@ final class FactorySimulation {
 
     private void emit(ParserRuleContext ctx, List<Move> moves, List<Port> marks, String note) {
         line = ctx.start.getLine();
-        if (trace.size() >= 2048) throw new IllegalArgumentException("单步执行行数超过上限");
+        if (trace.size() >= 2048) throw new EditorError("step_lines");
         trace.add(new Line(line, sourceLines[line - 1].strip(), moves, marks, note));
     }
 
@@ -209,7 +213,7 @@ final class FactorySimulation {
                 List<Source> inputs = new ArrayList<>(path.inputs);
                 List<Port> marks = new ArrayList<>();
                 List<Move> moves = List.of();
-                String note = path.hypothetical() ? "条件成立时可达" : "";
+                String note = path.hypothetical() ? "simulation.conditional" : "";
                 if (s.inputStatement() != null) {
                     var in = (InputStatement) node(s.inputStatement());
                     if (inventory) in.tick(context);
@@ -247,7 +251,7 @@ final class FactorySimulation {
                         }
                         if (moves.isEmpty() && !network.full.isEmpty()) {
                             marks.addAll(network.full);
-                            note = "目标已满";
+                            note = Line.DESTINATION_FULL;
                         }
                     } else {
                         var possible = new LinkedHashSet<Move>();
@@ -267,7 +271,7 @@ final class FactorySimulation {
                                                     owner(from.label),
                                                     owner(to.label)));
                                 if (possible.size() > 4096)
-                                    throw new IllegalArgumentException("可能路径过多");
+                                    throw new EditorError("path_limit");
                             }
                         moves = List.copyOf(possible);
                     }
@@ -275,7 +279,7 @@ final class FactorySimulation {
                 emit(s, moves, marks, note);
                 next.add(new Path(inputs, path.conditions));
             }
-            if (next.size() > 64) throw new IllegalArgumentException("条件分支超过 64 条");
+            if (next.size() > 64) throw new EditorError("branch_limit");
             paths = next;
         }
         return paths;
@@ -321,7 +325,7 @@ final class FactorySimulation {
         line = expr.start.getLine();
         var unknowns = new ArrayList<String>();
         Boolean value = condition(expr, ctx, path, unknowns);
-        emit(expr, List.of(), List.of(), value == null ? "按库存分支推演" : "");
+        emit(expr, List.of(), List.of(), value == null ? "simulation.inventory_branch" : "");
         return choose(stmt, i, path, ctx, value, unknowns);
     }
 
@@ -336,7 +340,7 @@ final class FactorySimulation {
             return value
                     ? block(stmt.block(i), List.of(path), ctx)
                     : branch(stmt, i + 1, path, ctx);
-        if (path.conditions.size() >= 12) throw new IllegalArgumentException("未知库存条件过多");
+        if (path.conditions.size() >= 12) throw new EditorError("unknown_conditions");
         List<Path> paths = new ArrayList<>();
         for (boolean truth : new boolean[] {true, false}) {
             budget();
@@ -344,7 +348,7 @@ final class FactorySimulation {
             var rest = new ArrayList<String>();
             Boolean evaluated = condition(stmt.boolexpr(i), ctx, fork, rest);
             paths.addAll(choose(stmt, i, fork, ctx, evaluated, rest));
-            if (paths.size() > 64) throw new IllegalArgumentException("条件分支超过 64 条");
+            if (paths.size() > 64) throw new EditorError("branch_limit");
         }
         return paths;
     }
@@ -382,7 +386,7 @@ final class FactorySimulation {
 
     private List<Source> endpoints(LabelAccess access, ResourceLimits limits, boolean symbolic) {
         if (symbolic && access.roundRobin().isEnabled())
-            throw new IllegalArgumentException("流向模式无法预判轮询游标，请使用库存模拟");
+            throw new EditorError("round_robin");
         List<Source> result = new ArrayList<>();
         // Reading highlight coordinates must never advance the interpreter's round-robin cursor.
         for (var l : access.labels())
@@ -393,7 +397,7 @@ final class FactorySimulation {
                     for (var face : access.sides().resolve(Block.stateById(block.state())))
                         for (var type : limits.getReferencedResourceTypes()) {
                             budget();
-                            if (type == null) throw new IllegalArgumentException("资源类型未注册");
+                            if (type == null) throw new EditorError("unknown_type");
                             if (network.has(type, p, face, access.slots()))
                                 result.add(
                                         new Source(
@@ -450,7 +454,7 @@ final class FactorySimulation {
                 sample = new net.minecraft.world.item.ItemStack(item);
             else if (v instanceof net.minecraft.world.level.material.Fluid fluid)
                 sample = new FluidStack(fluid, 1);
-            else throw new IllegalArgumentException("该资源的标签过滤需要库存样本");
+            else throw new EditorError("tag_sample");
             if (rule.matchesStack(sample)) return true;
         }
         return false;

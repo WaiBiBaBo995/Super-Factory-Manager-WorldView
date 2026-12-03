@@ -35,7 +35,7 @@ final class ChemicalSnapshot {
         }
 
         public void setChemicalInTank(int i, mekanism.api.chemical.ChemicalStack s) {
-            throw new UnsupportedOperationException("不支持直接替换化学储罐");
+            throw new EditorError("chemical_replace");
         }
 
         public long getChemicalTankCapacity(int i) {
