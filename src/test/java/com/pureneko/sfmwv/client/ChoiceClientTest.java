@@ -1,5 +1,7 @@
 package com.pureneko.sfmwv.client;
 
+import static com.pureneko.sfmwv.client.DisplayNames.ui;
+
 import com.pureneko.sfmwv.Design;
 
 import net.minecraft.client.Minecraft;
@@ -120,9 +122,9 @@ final class ChoiceClientTest {
             savedResources = new HashMap<>(resources);
             tagBase = s.design.labels.size();
             for (int i = 0; i < 30; i++) s.design.labels.put("列表测试" + i, new LinkedHashSet<>());
-            button(s, "配线");
+            button(s, ui("editor.wiring"));
             routes = (RoutesScreen) mc.screen;
-            if (s.design.triggers.isEmpty()) button(routes, "＋触发块");
+            if (s.design.triggers.isEmpty()) button(routes, ui("routes.add_trigger"));
             int triggers = s.design.triggers.size();
             int lines = s.design.triggers.stream().mapToInt(t -> t.steps.size()).sum();
             int before = (int) get(routes, "from");
@@ -183,7 +185,7 @@ final class ChoiceClientTest {
             open(2);
             query("sfm:fluid");
             button(screen(), DisplayNames.type("sfm:fluid"));
-            button(routes, "＋线路");
+            button(routes, ui("routes.add_route"));
             var added = s.design.triggers.get(0).steps;
             var route = added.get(added.size() - 1).route();
             require(

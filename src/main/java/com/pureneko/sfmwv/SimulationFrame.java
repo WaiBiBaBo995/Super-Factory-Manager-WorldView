@@ -15,7 +15,9 @@ public record SimulationFrame(String id, long tick, long nextTick, List<Line> li
             String targetLabel) {}
 
     public record Line(
-            int number, String text, List<Move> moves, List<Port> highlights, String note) {}
+            int number, String text, List<Move> moves, List<Port> highlights, String note) {
+        public static final String DESTINATION_FULL = "simulation.destination_full";
+    }
 
     public record Command(
             int menu, String token, String id, long tick, boolean pulse, Design design) {}

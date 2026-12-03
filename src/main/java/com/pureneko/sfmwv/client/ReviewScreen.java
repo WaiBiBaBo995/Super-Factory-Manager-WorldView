@@ -1,5 +1,7 @@
 package com.pureneko.sfmwv.client;
 
+import static com.pureneko.sfmwv.client.DisplayNames.ui;
+
 import static com.pureneko.sfmwv.client.EditorScreen.txt;
 
 import com.pureneko.sfmwv.*;
@@ -21,7 +23,7 @@ public final class ReviewScreen extends EditorPanel {
     private final List<FormattedCharSequence> lines = new ArrayList<>();
 
     ReviewScreen(EditorScreen editor, boolean saving) {
-        super(txt(saving ? "保存预览" : "磁盘代码"));
+        super(txt(ui(saving ? "editor.save_preview" : "editor.disk_code")));
         this.editor = editor;
         this.saving = saving;
     }
@@ -34,15 +36,22 @@ public final class ReviewScreen extends EditorPanel {
     protected void init() {
         if (saving) editor.design.autoPair(editor.scene::intervalFor);
         output = editor.program.compile(editor.design);
-        tabs[0] = button(5, 23, 64, "保存结果", () -> switchTab(0));
-        tabs[1] = button(72, 23, 64, "当前磁盘", () -> switchTab(1));
-        tabs[2] = button(139, 23, 70, "自定义代码", () -> switchTab(2));
-        button(6, height - 23, 56, "返回", this::onClose);
+        String[] titles = {ui("review.result"), ui("review.current_disk"), ui("review.custom_code")};
+        int x = 5;
+        for (int i = 0; i < tabs.length; i++) {
+            int index = i;
+            int tabWidth = Math.max(64, font.width(titles[i]) + 6);
+            tabs[i] = button(x, 23, tabWidth, titles[i], () -> switchTab(index));
+            x += tabWidth + 3;
+        }
+        button(6, height - 23, 56, ui("common.back"), this::onClose);
+        String copy = ui("review.copy_code");
+        int copyWidth = Math.max(56, font.width(copy) + 6);
         button(
-                width / 2 - 28,
+                (width - copyWidth) / 2,
                 height - 23,
-                56,
-                "复制代码",
+                copyWidth,
+                copy,
                 () -> minecraft.keyboardHandler.setClipboard(content()));
         if (saving) {
             save =
@@ -50,7 +59,7 @@ public final class ReviewScreen extends EditorPanel {
                             width - 83,
                             height - 23,
                             78,
-                            "写入磁盘",
+                            ui("review.write_disk"),
                             () -> {
                                 save.active = false;
                                 Wire.request(
@@ -74,7 +83,7 @@ public final class ReviewScreen extends EditorPanel {
 
     private String content() {
         if (!editor.scene.errors().isEmpty())
-            return editor.scene.errors() + "\n\n" + editor.scene.program();
+            return EditorError.decode(editor.scene.errors()).getString() + "\n\n" + editor.scene.program();
         return switch (tab) {
             case 1 -> editor.scene.program();
             case 2 -> editor.program.customCode();
@@ -90,13 +99,7 @@ public final class ReviewScreen extends EditorPanel {
                 lines.addAll(
                         font.split(
                                 txt(
-                                        "缺少可用端点 · "
-                                                + pending.from()
-                                                + " → "
-                                                + pending.to()
-                                                + " ["
-                                                + DisplayNames.type(pending.type())
-                                                + "]"),
+                                        ui("review.pending", pending.from(), pending.to(), DisplayNames.type(pending.type()))),
                                 width - 18));
         for (String line : content().split("\\R", -1))
             lines.addAll(font.split(txt(line.isEmpty() ? " " : line), width - 18));
@@ -118,12 +121,7 @@ public final class ReviewScreen extends EditorPanel {
         UiTheme.inset(g, 5, 44, width - 10, height - 74, 0xffeeeeee);
         g.text(
                 font,
-                getTitle().getString()
-                        + " · "
-                        + (editor.design.routes.size() - output.pending().size())
-                        + " 条可运行，"
-                        + output.pending().size()
-                        + " 条未完成",
+                ui("review.summary", getTitle().getString(), editor.design.routes.size() - output.pending().size(), output.pending().size()),
                 7,
                 9,
                 UiTheme.TEXT,

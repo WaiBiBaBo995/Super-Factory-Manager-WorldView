@@ -110,7 +110,7 @@ public final class Wire {
 
     private static void send(String action, String text, Consumer<Frame> sender) {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > MAX) throw new IllegalArgumentException("编辑数据超过传输上限");
+        if (bytes.length > MAX) throw new EditorError("packet_limit");
         UUID id = UUID.randomUUID();
         int count = Math.max(1, (bytes.length + PART - 1) / PART);
         for (int i = 0; i < count; i++)

@@ -31,11 +31,13 @@ final class ChemicalSnapshot {
                 try {
                     return (boolean) method.invoke(h, slot, value);
                 } catch (ReflectiveOperationException e) {
-                    throw new IllegalArgumentException("读取化学品过滤规则失败", e);
+                    var error = new EditorError("chemical_read");
+                    error.initCause(e);
+                    throw error;
                 }
             }
         }
-        throw new IllegalArgumentException("此化学品接口没有逐槽过滤检查");
+        throw new EditorError("chemical_filter");
     }
 
     static Object handler(SnapshotNetwork.Bank b) {
@@ -51,7 +53,7 @@ final class ChemicalSnapshot {
                                     b.slots[(int) args[0]].capacity;
                             case "getEmptyStack" -> b.type.getEmptyStack();
                             case "setChemicalInTank" ->
-                                    throw new UnsupportedOperationException("不支持直接替换化学储罐");
+                                    throw new EditorError("chemical_replace");
                             case "isValid" -> b.limit((int) args[0], args[1]) != 0;
                             case "insertChemical" ->
                                     args.length == 3

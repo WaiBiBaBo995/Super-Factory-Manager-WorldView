@@ -1,5 +1,7 @@
 package com.pureneko.sfmwv.client;
 
+import static com.pureneko.sfmwv.client.DisplayNames.ui;
+
 import ca.teamdman.sfm.client.screen.ManagerScreen;
 import ca.teamdman.sfm.common.blockentity.ManagerBlockEntity;
 import ca.teamdman.sfm.common.containermenu.ManagerContainerMenu;
@@ -187,7 +189,7 @@ public final class EditorClientTest {
                                     .findFirst()
                                     .orElseThrow();
                     entry.setValue("标记");
-                    button(s, "＋ 标签");
+                    button(s, ui("label.add"));
                     chooseLabel("标记");
                     chooseLabel("仓库");
                     chooseLabel("原料");
@@ -301,12 +303,12 @@ public final class EditorClientTest {
                             mc.getMainRenderTarget(),
                             1,
                             c -> {});
-                    button(editor, "保存预览");
+                    button(editor, ui("editor.save_preview"));
                     advance();
                 }
                 case 6 -> {
                     if (mc.screen instanceof ReviewScreen r) {
-                        button(r, "写入磁盘");
+                        button(r, ui("review.write_disk"));
                         advance();
                     }
                 }
@@ -347,7 +349,7 @@ public final class EditorClientTest {
                         throw new AssertionError("disk reload");
                     editor = s;
                     if (!checkVisualEdits(s)) return;
-                    button(s, "配线");
+                    button(s, ui("editor.wiring"));
                     var routes = (RoutesScreen) mc.screen;
                     int itemGroup =
                             java.util.stream.IntStream.range(0, s.design.triggers.size())
@@ -364,7 +366,7 @@ public final class EditorClientTest {
                                     .findFirst()
                                     .orElseThrow();
                     for (int i = 0; i < itemGroup; i++) button(routes, "›");
-                    button(routes, "定时触发");
+                    button(routes, ui("routes.timer"));
                     // A second source label shares the same physical barrel and target.
                     var design = s.design;
                     design.labels.get("标记").add(A.asLong());
@@ -383,9 +385,9 @@ public final class EditorClientTest {
                                                     "标记", "仓库", "sfm:item", 20)));
                     design.syncRoutes();
                     button(routes, "＋ FORGET");
-                    button(routes, "返回");
-                    button(s, "流向模拟");
-                    button(s, "红石脉冲");
+                    button(routes, ui("common.back"));
+                    button(s, ui("simulation.flow"));
+                    button(s, ui("simulation.pulse"));
                     advance();
                 }
                 case 10 -> {
@@ -409,9 +411,9 @@ public final class EditorClientTest {
                             1,
                             msg -> {});
                     button(editor, "▶");
-                    button(editor, "停止");
-                    button(editor, "库存模拟");
-                    button(editor, "红石脉冲");
+                    button(editor, ui("simulation.stop"));
+                    button(editor, ui("simulation.inventory"));
+                    button(editor, ui("simulation.pulse"));
                     advance();
                 }
                 case 11 -> {
@@ -420,7 +422,7 @@ public final class EditorClientTest {
                     if (sim.history.stream().noneMatch(l -> l.text().contains("FORGET"))) return;
                     if (sim.history.stream().noneMatch(l -> l.text().contains("OUTPUT")))
                         throw new AssertionError("missing execution trace");
-                    button(editor, "停止");
+                    button(editor, ui("simulation.stop"));
                     checkBatch(editor);
                     if (ClocheClientTest.installed())
                         ClocheClientTest.show(mc, editor, MANAGER.east(6));
@@ -465,7 +467,7 @@ public final class EditorClientTest {
                 case 15 -> {
                     if (age < 6) return;
                     capture("editor");
-                    button(editor, "配线");
+                    button(editor, ui("editor.wiring"));
                     for (var child : mc.screen.children())
                         if (child instanceof Button b
                                 && b.active
@@ -479,28 +481,28 @@ public final class EditorClientTest {
                     if (age < 6) return;
                     capture("routes");
                     button(mc.screen, "＋ FORGET");
-                    button(mc.screen, "选择遗忘标签");
+                    button(mc.screen, ui("routes.choose_forget_labels"));
                     advance();
                 }
                 case 17 -> {
                     if (age < 6) return;
                     capture("forget");
-                    button(mc.screen, "应用");
-                    button(mc.screen, "返回");
-                    button(editor, "磁盘代码");
+                    button(mc.screen, ui("common.apply"));
+                    button(mc.screen, ui("common.back"));
+                    button(editor, ui("editor.disk_code"));
                     advance();
                 }
                 case 18 -> {
                     if (age < 6) return;
                     capture("code");
-                    button(mc.screen, "返回");
-                    button(editor, "保存预览");
+                    button(mc.screen, ui("common.back"));
+                    button(editor, ui("editor.save_preview"));
                     advance();
                 }
                 case 19 -> {
                     if (age < 6) return;
                     capture("preview");
-                    button(mc.screen, "返回");
+                    button(mc.screen, ui("common.back"));
                     mc.setScreen(
                             new FilterScreen(
                                     editor, A.asLong(), "top", List.of("sfm:item"), "sfm:item"));
@@ -597,8 +599,8 @@ public final class EditorClientTest {
         s.tick();
         var bulk = (FilterScreen) Minecraft.getInstance().screen;
         bulk.mouseReleased(pt[0], pt[1], 1);
-        button(bulk, "应用到 1 个方块");
-        button(bulk, "输出（向此面送入）");
+        button(bulk, ui("filter.apply_count", 1));
+        button(bulk, ui("filter.insertion"));
         bulk.addGhost(new ItemStack(Items.DIAMOND));
         bulk.onClose();
         if (!other.equals(d.get("仓库", second, side, type))
@@ -651,7 +653,7 @@ public final class EditorClientTest {
             chooseLabel("原料");
             originalFace = d.get("原料", A.asLong(), "top", "sfm:item");
             click(s, pt, 1);
-            button(s, "全部配置");
+            button(s, ui("editor.all_configs"));
             canvas.updateMarkers(d, "原料", true);
             var marks = canvas.marks(hit);
             if (marks.size() != 2
@@ -744,7 +746,7 @@ public final class EditorClientTest {
             throw new AssertionError("both mode");
         var filter = new FilterScreen(s, A.asLong(), "top", List.of("sfm:item"), "sfm:item");
         Minecraft.getInstance().setScreen(filter);
-        button(filter, "输出（向此面送入）");
+        button(filter, ui("filter.insertion"));
         filter.addGhost(new ItemStack(Items.GOLD_INGOT));
         filter.onClose();
         var edited = d.get("原料", A.asLong(), "top", "sfm:item");
@@ -755,7 +757,7 @@ public final class EditorClientTest {
         d.unassign("标记", A.asLong());
         canvas.drag(-panX, -panY, true);
         canvas.zoom(-5);
-        button(s, "全部配置 ✓");
+        button(s, ui("editor.all_configs_active"));
         return true;
     }
 
