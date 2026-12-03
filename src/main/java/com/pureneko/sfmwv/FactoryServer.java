@@ -13,11 +13,9 @@ import ca.teamdman.sfml.ast.Program;
 import ca.teamdman.sfml.program_builder.ProgramBuilder;
 
 import net.minecraft.core.*;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Block;
 
 import java.nio.charset.StandardCharsets;
@@ -41,7 +39,7 @@ public final class FactoryServer {
     private static final Map<ServerPlayer, FactorySimulation> simulations = new WeakHashMap<>();
     private static final String KEY = "sfmwv_design_v1";
 
-    static void close(net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Close event) {
+    static void close(net.minecraftforge.event.entity.player.PlayerContainerEvent.Close event) {
         if (event.getEntity() instanceof ServerPlayer player
                 && event.getContainer() instanceof ManagerContainerMenu) {
             sessions.remove(player);
@@ -51,9 +49,7 @@ public final class FactoryServer {
 
     private static String archive(ItemStack disk) {
         return new String(
-                disk.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
-                        .copyTag()
-                        .getByteArray(KEY),
+                disk.hasTag() ? disk.getTag().getByteArray(KEY) : new byte[0],
                 StandardCharsets.UTF_8);
     }
 
@@ -245,7 +241,7 @@ public final class FactoryServer {
                                             output.program(), edit.design, output.owners()))
                             .getBytes(StandardCharsets.UTF_8);
             require(saved.length < 1024 * 1024, "设计数据过大");
-            CustomData.update(DataComponents.CUSTOM_DATA, next, t -> t.putByteArray(KEY, saved));
+            next.getOrCreateTag().putByteArray(KEY, saved);
             manager.setItem(0, next);
             menu.broadcastChanges();
             simulations.remove(player);

@@ -13,10 +13,10 @@ import net.minecraft.core.*;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
-import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraftforge.energy.IEnergyStorage;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.items.IItemHandler;
 
 import java.util.*;
 
@@ -74,7 +74,7 @@ final class SnapshotNetwork extends CableNetwork {
             if (buffer != null) buffers.add(p);
             boolean unopened =
                     owner instanceof RandomizableContainerBlockEntity loot
-                            && loot.getLootTable() != null;
+                            && loot.saveWithoutMetadata().contains("LootTable");
             if (owner instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest) {
                 var state = chest.getBlockState();
                 if (state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE)
@@ -86,7 +86,7 @@ final class SnapshotNetwork extends CableNetwork {
                     unopened |=
                             manager.getLevel().getBlockEntity(neighbour)
                                             instanceof RandomizableContainerBlockEntity partner
-                                    && partner.getLootTable() != null;
+                                    && partner.saveWithoutMetadata().contains("LootTable");
                 }
             }
             for (var type : SFMResourceTypes.registry()) {
@@ -96,10 +96,17 @@ final class SnapshotNetwork extends CableNetwork {
                     if (available.contains(key)) continue;
                     var found =
                             live.getCapability(type.capabilityKind(), pos, side, manager.logger);
-                    Object handler = found.inner();
+                    Object handler = found.isPresent() ? found.unwrap() : null;
                     if (handler == null
                             && buffer != null
-                            && Set.of("sfm:item", "sfm:fluid", "sfm:forge_energy", "sfm:chemical")
+                            && Set.of(
+                                            "sfm:item",
+                                            "sfm:fluid",
+                                            "sfm:forge_energy",
+                                            "sfm:gas",
+                                            "sfm:infusion",
+                                            "sfm:pigment",
+                                            "sfm:slurry")
                                     .contains(type.displayAsCode())) {
                         // An occupied SFM buffer exposes more capabilities once emptied in the
                         // preview.
@@ -235,15 +242,14 @@ final class SnapshotNetwork extends CableNetwork {
             extract = new long[n];
             physical = new int[n];
             boolean knownContainer =
-                    handler instanceof net.neoforged.neoforge.items.wrapper.InvWrapper
-                            || handler
-                                    instanceof net.neoforged.neoforge.items.wrapper.SidedInvWrapper;
+                    handler instanceof net.minecraftforge.items.wrapper.InvWrapper
+                            || handler instanceof net.minecraftforge.items.wrapper.SidedInvWrapper;
             layout =
                     knownContainer || buffers.contains(key.pos)
                             ? 0
                             : layouts.computeIfAbsent(handler, k -> layouts.size() + 1);
             int[] sided =
-                    handler instanceof net.neoforged.neoforge.items.wrapper.SidedInvWrapper
+                    handler instanceof net.minecraftforge.items.wrapper.SidedInvWrapper
                                     && owner instanceof WorldlyContainer wc
                                     && key.face != null
                             ? wc.getSlotsForFace(key.face)
@@ -368,9 +374,8 @@ final class SnapshotNetwork extends CableNetwork {
 
         boolean same(Object a, Object b) {
             if (a instanceof ItemStack x && b instanceof ItemStack y)
-                return ItemStack.isSameItemSameComponents(x, y);
-            if (a instanceof FluidStack x && b instanceof FluidStack y)
-                return FluidStack.isSameFluidSameComponents(x, y);
+                return ItemStack.isSameItemSameTags(x, y);
+            if (a instanceof FluidStack x && b instanceof FluidStack y) return x.isFluidEqual(y);
             return !empty(a)
                     && !empty(b)
                     && Objects.equals(

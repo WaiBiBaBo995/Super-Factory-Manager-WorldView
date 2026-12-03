@@ -1,59 +1,56 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.148'
+    id 'net.minecraftforge.gradle' version '6.0.54'
 }
-
 group = 'com.pureneko.sfmwv'
 version = '1.0.0'
-base { archivesName = 'sfmwv-1.21.1-neoforge' }
-java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+base { archivesName = 'sfmwv-1.20.1-forge' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(17) }
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 repositories {
     mavenCentral()
-    exclusiveContent {
-        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
-        filter { includeGroup 'maven.modrinth' }
-    }
-    exclusiveContent {
-        forRepository { maven { url = 'https://maven.blamejared.com' } }
-        filter { includeGroup 'mezz.jei' }
-    }
+    maven { url = 'https://api.modrinth.com/maven' }
 }
-neoForge {
-    version = '21.1.248'
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    copyIdeResources = true
     runs {
+        configureEach {
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', file('build/createSrgToMcp/output.srg').absolutePath
+        }
         client {
-            client()
-            if (providers.gradleProperty('worldviewClientTest').isPresent()) {
-                gameDirectory = file('build/client-test')
-                systemProperty 'sfmwv.clientTest', 'true'
-            }
+            workingDirectory project.file('build/client-test')
+            if (project.hasProperty('worldviewClientTest')) property 'sfmwv.clientTest', 'true'
+            mods { sfmwv {
+                source sourceSets.main
+                if (project.hasProperty('worldviewClientTest')) source sourceSets.test
+            } }
         }
-        server { server(); gameDirectory = file('run-server'); programArgument '--nogui' }
         gameTestServer {
-            type = 'gameTestServer'
-            gameDirectory = file('build/gametest')
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'sfmwv'
+            workingDirectory project.file('build/gametest')
+            property 'forge.enabledGameTestNamespaces', 'sfmwv'
+            mods { sfmwv { source sourceSets.main; source sourceSets.test } }
         }
-    }
-    mods {
-        sfmwv {
-            sourceSet(sourceSets.main)
-            if (providers.gradleProperty('worldviewTests').isPresent() || providers.gradleProperty('worldviewClientTest').isPresent()) sourceSet(sourceSets.test)
+        server {
+            workingDirectory project.file('run-server')
+            args '--nogui'
+            mods { sfmwv { source sourceSets.main } }
         }
     }
 }
 dependencies {
+    if (!project.hasProperty('withoutJei')) runtimeOnly fg.deobf('maven.modrinth:mezzconfig:wcPo3ErK')
     compileOnly 'org.antlr:antlr4-runtime:4.13.1'
-    if (providers.gradleProperty('offlineModJars').isPresent()) {
-        implementation files('.local/sfm.jar')
-        compileOnly files('.local/jei.jar', '.local/mekanism.jar')
-        if (!providers.gradleProperty('withoutJei').isPresent()) runtimeOnly files('.local/jei.jar')
-    } else {
-        implementation 'maven.modrinth:super-factory-manager:HWz24fIm'
-        compileOnly 'maven.modrinth:mekanism:5KzzycBT'
-        compileOnly 'mezz.jei:jei-1.21.1-neoforge:19.21.2.313'
-        if (!providers.gradleProperty('withoutJei').isPresent()) runtimeOnly 'mezz.jei:jei-1.21.1-neoforge:19.21.2.313'
-    }
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.28'
+    implementation fg.deobf('maven.modrinth:super-factory-manager:qekx2X3I')
+    compileOnly fg.deobf('maven.modrinth:jei:8v3RFqan')
+    compileOnly fg.deobf('maven.modrinth:mekanism:uxe1WQp4')
+    if (!project.hasProperty('withoutJei')) runtimeOnly fg.deobf('maven.modrinth:jei:8v3RFqan')
+    if (project.hasProperty('withMekanism')) runtimeOnly fg.deobf('maven.modrinth:mekanism:uxe1WQp4')
+    if (project.hasProperty('withIE')) runtimeOnly fg.deobf('maven.modrinth:immersiveengineering:WUzj4tgJ')
 }
+tasks.named('jar').configure { finalizedBy 'reobfJar' }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.matching { it.name in ['runClient','runServer','runGameTestServer'] }.configureEach {dependsOn 'createSrgToMcp'}

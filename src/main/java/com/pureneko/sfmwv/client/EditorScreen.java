@@ -106,7 +106,10 @@ final class EditorScreen extends EditorPanel {
         var names = new ArrayList<>(design.labels.keySet());
         var widths =
                 names.stream()
-                        .mapToInt(name -> Math.clamp(font.width(name) + 16, 36, 140))
+                        .mapToInt(
+                                name ->
+                                        net.minecraft.util.Mth.clamp(
+                                                font.width(name) + 16, 36, 140))
                         .toArray();
         boolean overflow =
                 Arrays.stream(widths).sum() + 3 * Math.max(0, names.size() - 1) > width - 12;
@@ -118,7 +121,7 @@ final class EditorScreen extends EditorPanel {
         }
         tagStart =
                 overflow
-                        ? Math.clamp(
+                        ? net.minecraft.util.Mth.clamp(
                                 tagStart, 0, Math.max(0, Math.min(lastStart, names.size() - 1)))
                         : 0;
         if (overflow && revealLabel) {
@@ -277,7 +280,8 @@ final class EditorScreen extends EditorPanel {
                         : levels.indexOf(canvas.layer);
         canvas.layer(
                 levels.get(
-                        Math.clamp(at + (canvas.layer == null ? 0 : delta), 0, levels.size() - 1)));
+                        net.minecraft.util.Mth.clamp(
+                                at + (canvas.layer == null ? 0 : delta), 0, levels.size() - 1)));
     }
 
     private List<String> types(WorldCanvas.Hit hit) {
@@ -294,7 +298,7 @@ final class EditorScreen extends EditorPanel {
         String selected = resource.get(hit);
         return selected != null && values.contains(selected)
                 ? selected
-                : values.isEmpty() ? ITEM : values.getFirst();
+                : values.isEmpty() ? ITEM : values.get(0);
     }
 
     @Override
@@ -399,7 +403,7 @@ final class EditorScreen extends EditorPanel {
             int rows = Math.max(3, (height - 36) / (font.lineHeight + 2) - 1);
             if (lines.size() > rows) {
                 tooltipMax = lines.size() - rows;
-                tooltipFirst = Math.clamp(tooltipFirst, 0, tooltipMax);
+                tooltipFirst = net.minecraft.util.Mth.clamp(tooltipFirst, 0, tooltipMax);
                 var page = new ArrayList<>(lines.subList(tooltipFirst, tooltipFirst + rows));
                 page.add(
                         txt(
@@ -605,7 +609,8 @@ final class EditorScreen extends EditorPanel {
                 && !hasControlDown()
                 && (hasShiftDown() || !member(hit) || simulation != null)
                 && Objects.equals(hit, tooltipFace)) {
-            tooltipFirst = Math.clamp(tooltipFirst + (dy > 0 ? -1 : 1), 0, tooltipMax);
+            tooltipFirst =
+                    net.minecraft.util.Mth.clamp(tooltipFirst + (dy > 0 ? -1 : 1), 0, tooltipMax);
             return true;
         }
         if (pending != null) finishClick();

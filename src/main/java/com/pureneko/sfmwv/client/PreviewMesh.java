@@ -35,12 +35,13 @@ final class PreviewMesh implements VertexConsumer {
         }
 
         void emit(VertexConsumer sink, PoseStack.Pose pose) {
-            sink.addVertex(pose, (float) point.x, (float) point.y, (float) point.z)
-                    .setColor(color)
-                    .setUv(u, v)
-                    .setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(LightTexture.FULL_BRIGHT)
-                    .setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
+            sink.vertex(pose.pose(), (float) point.x, (float) point.y, (float) point.z)
+                    .color(color)
+                    .uv(u, v)
+                    .overlayCoords(OverlayTexture.NO_OVERLAY)
+                    .uv2(LightTexture.FULL_BRIGHT)
+                    .normal(pose.normal(), (float) normal.x, (float) normal.y, (float) normal.z)
+                    .endVertex();
         }
     }
 
@@ -75,7 +76,7 @@ final class PreviewMesh implements VertexConsumer {
         this.origin = origin;
     }
 
-    public VertexConsumer addVertex(float x, float y, float z) {
+    public VertexConsumer vertex(double x, double y, double z) {
         current = new Vertex(new Vec3(x - origin.x, y - origin.y, z - origin.z));
         pending[count++] = current;
         if (count == 4) {
@@ -85,27 +86,33 @@ final class PreviewMesh implements VertexConsumer {
         return this;
     }
 
-    public VertexConsumer setColor(int r, int g, int b, int a) {
+    public VertexConsumer color(int r, int g, int b, int a) {
         current.color = FastColor.ARGB32.color(a, r, g, b);
         return this;
     }
 
-    public VertexConsumer setUv(float u, float v) {
+    public VertexConsumer uv(float u, float v) {
         current.u = u;
         current.v = v;
         return this;
     }
 
-    public VertexConsumer setUv1(int u, int v) {
+    public VertexConsumer overlayCoords(int u, int v) {
         return this;
     }
 
-    public VertexConsumer setUv2(int u, int v) {
+    public VertexConsumer uv2(int u, int v) {
         return this;
     }
 
-    public VertexConsumer setNormal(float x, float y, float z) {
+    public VertexConsumer normal(float x, float y, float z) {
         current.normal = new Vec3(x, y, z);
         return this;
     }
+
+    public void endVertex() {}
+
+    public void defaultColor(int r, int g, int b, int a) {}
+
+    public void unsetDefaultColor() {}
 }

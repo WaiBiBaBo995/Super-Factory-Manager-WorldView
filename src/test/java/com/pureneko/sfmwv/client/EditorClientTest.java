@@ -21,10 +21,10 @@ import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
 
 import java.nio.file.*;
 import java.util.*;
@@ -52,7 +52,8 @@ public final class EditorClientTest {
     }
 
     @SubscribeEvent
-    public static void tick(ClientTickEvent.Post event) throws Exception {
+    public static void tick(TickEvent.ClientTickEvent event) throws Exception {
+        if (event.phase != TickEvent.Phase.END) return;
         if (!Boolean.getBoolean("sfmwv.clientTest") || stage < 0) return;
         var mc = Minecraft.getInstance();
         try {
@@ -84,8 +85,7 @@ public final class EditorClientTest {
                                             r.registryOrThrow(Registries.WORLD_PRESET)
                                                     .getHolderOrThrow(WorldPresets.FLAT)
                                                     .value()
-                                                    .createWorldDimensions(),
-                                    mc.screen);
+                                                    .createWorldDimensions());
                 }
                 case 1 -> {
                     if (mc.player == null
@@ -96,7 +96,7 @@ public final class EditorClientTest {
                     var server = mc.getSingleplayerServer();
                     server.execute(
                             () -> {
-                                var player = server.getPlayerList().getPlayers().getFirst();
+                                var player = server.getPlayerList().getPlayers().get(0);
                                 var level = player.serverLevel();
                                 level.setBlockAndUpdate(
                                         MANAGER.below(), Blocks.STONE.defaultBlockState());
@@ -125,8 +125,10 @@ public final class EditorClientTest {
                                         .save(disk);
                                 var manager = (ManagerBlockEntity) level.getBlockEntity(MANAGER);
                                 diskFixture = disk;
-                                player.openMenu(
-                                        manager, buf -> ManagerContainerMenu.encode(manager, buf));
+                                net.minecraftforge.network.NetworkHooks.openScreen(
+                                        player,
+                                        manager,
+                                        buf -> ManagerContainerMenu.encode(manager, buf));
                             });
                 }
                 case 2 -> {
@@ -200,14 +202,17 @@ public final class EditorClientTest {
                     String side = "top";
                     var available =
                             s.scene.blocks().get(MANAGER.east(2).asLong()).types().get(side);
-                    var firstType = available.getFirst();
+                    var firstType = available.get(0);
                     click(s, tank, 0);
                     s.mouseScrolled(tank[0], tank[1], 0, 1);
                     var wheelFace = new WorldCanvas.Hit(MANAGER.east(2).asLong(), side);
-                    if (!s.candidateLines(wheelFace).getLast().getString().startsWith("▶ "))
+                    if (!s.candidateLines(wheelFace)
+                            .get(s.candidateLines(wheelFace).size() - 1)
+                            .getString()
+                            .startsWith("▶ "))
                         throw new AssertionError("wheel up must wrap from first to last");
                     s.mouseScrolled(tank[0], tank[1], 0, -1);
-                    if (!s.candidateLines(wheelFace).getFirst().getString().startsWith("▶ "))
+                    if (!s.candidateLines(wheelFace).get(0).getString().startsWith("▶ "))
                         throw new AssertionError("wheel down must wrap from last to first");
                     s.mouseScrolled(tank[0], tank[1], 0, -1);
                     click(s, tank, 1);
@@ -221,7 +226,7 @@ public final class EditorClientTest {
                     if (candidates.size() != available.size()
                             || !candidates.get(1).getString().startsWith("▶ ")
                             || !candidates
-                                    .getFirst()
+                                    .get(0)
                                     .getString()
                                     .endsWith(EditorScreen.flowText(Design.Flow.NONE)))
                         throw new AssertionError("missing or stale tooltip choices: " + candidates);
@@ -282,9 +287,9 @@ public final class EditorClientTest {
                             .noneMatch(v -> v.input().ids().contains("minecraft:iron_ingot")))
                         throw new AssertionError(
                                 "inventory ghost filter did not reach the selected face");
-                    if (net.neoforged.fml.ModList.get().isLoaded("jei"))
+                    if (net.minecraftforge.fml.ModList.get().isLoaded("jei"))
                         FilterJeiTest.exercise(editor, f, MANAGER.east(2).asLong());
-                    filterStep = net.neoforged.fml.ModList.get().isLoaded("jei") ? 1 : 2;
+                    filterStep = net.minecraftforge.fml.ModList.get().isLoaded("jei") ? 1 : 2;
                     age = 0;
                 }
                 case 5 -> {

@@ -17,7 +17,7 @@ import java.util.List;
 public final class WorldViewJei implements IModPlugin {
     @Override
     public ResourceLocation getPluginUid() {
-        return ResourceLocation.fromNamespaceAndPath("sfmwv", "filters");
+        return new ResourceLocation("sfmwv", "filters");
     }
 
     private record Panel(
@@ -28,7 +28,35 @@ public final class WorldViewJei implements IModPlugin {
             int guiYSize,
             int screenWidth,
             int screenHeight)
-            implements IGuiProperties {}
+            implements IGuiProperties {
+        public Class<? extends Screen> getScreenClass() {
+            return screenClass;
+        }
+
+        public int getGuiLeft() {
+            return guiLeft;
+        }
+
+        public int getGuiTop() {
+            return guiTop;
+        }
+
+        public int getGuiXSize() {
+            return guiXSize;
+        }
+
+        public int getGuiYSize() {
+            return guiYSize;
+        }
+
+        public int getScreenWidth() {
+            return screenWidth;
+        }
+
+        public int getScreenHeight() {
+            return screenHeight;
+        }
+    }
 
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration reg) {

@@ -16,7 +16,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.gametest.*;
+import net.minecraftforge.gametest.*;
 
 import java.util.*;
 
@@ -103,8 +103,8 @@ public final class WorldViewGameTests {
         var d = editor.design;
         check(
                 d.triggers.size() == 2
-                        && d.triggers.getFirst().pulse
-                        && d.triggers.getFirst().steps.size() == 3,
+                        && d.triggers.get(0).pulse
+                        && d.triggers.get(0).steps.size() == 3,
                 "independent trigger blocks");
         check(editor.compile(d).program().equals(text), "preserve untouched pulse and timer");
         d.triggers.get(1).ticks = 37;
@@ -175,10 +175,10 @@ public final class WorldViewGameTests {
         aliases.put("alias", labels.get("src"));
         String shared =
                 "every redstone pulse do\n"
-                    + "input 1 iron_ingot from helper\n"
-                    + "input 1 iron_ingot from alias\n"
-                    + "output to dst\n"
-                    + "end";
+                        + "input 1 iron_ingot from helper\n"
+                        + "input 1 iron_ingot from alias\n"
+                        + "output to dst\n"
+                        + "end";
         for (boolean inventory : List.of(false, true)) {
             var batch =
                     new FactorySimulation(
@@ -191,7 +191,7 @@ public final class WorldViewGameTests {
                                     Map.of("helper", "src"))
                             .advance(1, true);
             check(batch.error().isEmpty(), batch.error());
-            var records = batch.lines().getLast().moves();
+            var records = batch.lines().get(batch.lines().size() - 1).moves();
             check(
                     records.stream().allMatch(m -> m.targetLabel().equals("dst"))
                             && records.stream()
@@ -212,12 +212,7 @@ public final class WorldViewGameTests {
         check(frame.error().isEmpty(), frame.error());
         check(
                 frame.lines().get(2).moves().size() == 1
-                        && frame.lines()
-                                .get(2)
-                                .moves()
-                                .getFirst()
-                                .resource()
-                                .equals("minecraft:dirt"),
+                        && frame.lines().get(2).moves().get(0).resource().equals("minecraft:dirt"),
                 "empty source has a filtered route " + frame);
         check(frame.lines().get(3).moves().isEmpty(), "disjoint filters");
         var invalidSlot =
@@ -262,8 +257,8 @@ public final class WorldViewGameTests {
                         .advance(1, true);
         check(
                 full.error().isEmpty()
-                        && full.lines().getLast().moves().isEmpty()
-                        && full.lines().getLast().note().contains("满"),
+                        && full.lines().get(full.lines().size() - 1).moves().isEmpty()
+                        && full.lines().get(full.lines().size() - 1).note().contains("满"),
                 "full target " + full);
         test.succeed();
     }
@@ -285,7 +280,7 @@ public final class WorldViewGameTests {
                         "dst",
                         Set.of(test.absolutePos(b).asLong()));
         var types = new ArrayList<>(List.of("sfm:fluid", "sfm:forge_energy"));
-        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) types.add("sfm:chemical");
+        if (net.minecraftforge.fml.ModList.get().isLoaded("mekanism")) types.add("sfm:gas");
         for (String name : types) {
             test.setBlock(a, Blocks.AIR);
             test.setBlock(b, Blocks.AIR);
@@ -307,7 +302,7 @@ public final class WorldViewGameTests {
             Object value =
                     switch (name) {
                         case "sfm:fluid" ->
-                                new net.neoforged.neoforge.fluids.FluidStack(
+                                new net.minecraftforge.fluids.FluidStack(
                                         net.minecraft.world.level.material.Fluids.WATER, 800);
                         case "sfm:forge_energy" -> 800;
                         default -> ChemicalFixture.sample();
@@ -326,7 +321,7 @@ public final class WorldViewGameTests {
             var frame = run.advance(1, true);
             check(frame.error().isEmpty(), frame.error());
             check(
-                    frame.lines().getLast().moves().stream()
+                    frame.lines().get(frame.lines().size() - 1).moves().stream()
                                     .mapToLong(SimulationFrame.Move::amount)
                                     .sum()
                             == 300,
@@ -342,9 +337,11 @@ public final class WorldViewGameTests {
 
     private static class ChemicalFixture {
         static Object sample() {
-            return new mekanism.api.chemical.ChemicalStack(
-                    mekanism.api.MekanismAPI.CHEMICAL_REGISTRY.get(
-                            net.minecraft.resources.ResourceLocation.parse("mekanism:oxygen")),
+            return new mekanism.api.chemical.gas.GasStack(
+                    mekanism.api.MekanismAPI.gasRegistry()
+                            .getValue(
+                                    new net.minecraft.resources.ResourceLocation(
+                                            "mekanism:oxygen")),
                     800);
         }
     }
@@ -431,7 +428,7 @@ public final class WorldViewGameTests {
         var archive = new ProgramEditor.Archive(original, first.design, Map.of());
         String hand = original.replace("output to b\nend", "output to c\nend");
         var changed = new ProgramEditor(hand, labels, archive);
-        check(changed.design.routes.getFirst().to().equals("c"), "read handwritten destination");
+        check(changed.design.routes.get(0).to().equals("c"), "read handwritten destination");
         check(
                 changed.compile(changed.design).program().equals(hand),
                 "custom conditional preserved");
@@ -456,7 +453,7 @@ public final class WorldViewGameTests {
         d.autoPair(type -> 20);
         var out = editor.compile(d);
         check(out.helpers().size() == 2, "split source labels");
-        var trigger = d.triggers.getFirst();
+        var trigger = d.triggers.get(0);
         trigger.steps.add(Step.forget(List.of("sources")));
         String forget =
                 editor.compile(d)
@@ -468,7 +465,7 @@ public final class WorldViewGameTests {
         check(
                 out.helpers().keySet().stream().allMatch(forget::contains),
                 "scoped forget includes coordinate labels");
-        trigger.steps.removeLast();
+        trigger.steps.remove(trigger.steps.size() - 1);
         var actual = new LinkedHashMap<>(d.labels);
         actual.putAll(out.helpers());
         var imported =

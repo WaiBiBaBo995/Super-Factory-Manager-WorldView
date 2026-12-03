@@ -2,83 +2,74 @@ package com.pureneko.sfmwv;
 
 import com.pureneko.sfmwv.client.ClientBridge;
 
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Consumer;
 
-/** Segments are smaller than vanilla's serverbound custom payload limit. */
 public final class Wire {
     private static final int PART = 24000, MAX = 8 * 1024 * 1024;
+    private static final SimpleChannel CHANNEL =
+            NetworkRegistry.newSimpleChannel(
+                    new ResourceLocation("sfmwv", "editor"), () -> "3", "3"::equals, "3"::equals);
 
-    public record Frame(String action, UUID transfer, int index, int count, byte[] bytes)
-            implements CustomPacketPayload {
-        static final Type<Frame> TYPE =
-                new Type<>(ResourceLocation.fromNamespaceAndPath("sfmwv", "editor"));
-        static final StreamCodec<RegistryFriendlyByteBuf, Frame> CODEC =
-                StreamCodec.of(
-                        (b, p) -> {
-                            b.writeUtf(p.action, 12);
-                            b.writeUUID(p.transfer);
-                            b.writeVarInt(p.index);
-                            b.writeVarInt(p.count);
-                            b.writeByteArray(p.bytes);
-                        },
-                        b ->
-                                new Frame(
-                                        b.readUtf(12),
-                                        b.readUUID(),
-                                        b.readVarInt(),
-                                        b.readVarInt(),
-                                        b.readByteArray(PART)));
+    public record Frame(String action, UUID transfer, int index, int count, byte[] bytes) {}
 
-        @Override
-        public Type<Frame> type() {
-            return TYPE;
-        }
+    static void register() {
+        CHANNEL.registerMessage(
+                0,
+                Frame.class,
+                (p, b) -> {
+                    b.writeUtf(p.action, 12);
+                    b.writeUUID(p.transfer);
+                    b.writeVarInt(p.index);
+                    b.writeVarInt(p.count);
+                    b.writeByteArray(p.bytes);
+                },
+                b ->
+                        new Frame(
+                                b.readUtf(12),
+                                b.readUUID(),
+                                b.readVarInt(),
+                                b.readVarInt(),
+                                b.readByteArray(PART)),
+                (frame, supplier) -> {
+                    var ctx = supplier.get();
+                    boolean server = ctx.getDirection().getReceptionSide().isServer();
+                    ctx.enqueueWork(
+                            () -> {
+                                if (server
+                                                && !Set.of(
+                                                                "open",
+                                                                "save",
+                                                                "flow",
+                                                                "inventory",
+                                                                "advance",
+                                                                "stop")
+                                                        .contains(frame.action)
+                                        || !server
+                                                && !Set.of("scene", "saved", "error", "frame")
+                                                        .contains(frame.action)) return;
+                                String json = receive(server ? ctx.getSender() : CLIENT, frame);
+                                if (json == null) return;
+                                if (server && ctx.getSender() != null)
+                                    FactoryServer.handle(ctx.getSender(), frame.action, json);
+                                else if (!server) ClientBridge.receive(frame.action, json);
+                            });
+                    ctx.setPacketHandled(true);
+                });
     }
 
     private record Buffer(UUID id, String action, int count, ByteArrayOutputStream bytes) {}
 
     private static final Map<Object, Buffer> pending = new WeakHashMap<>();
     private static final Object CLIENT = new Object();
-
-    static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("3")
-                .playBidirectional(
-                        Frame.TYPE,
-                        Frame.CODEC,
-                        (frame, ctx) -> {
-                            boolean server = ctx.flow().isServerbound();
-                            if (server
-                                            && !Set.of(
-                                                            "open",
-                                                            "save",
-                                                            "flow",
-                                                            "inventory",
-                                                            "advance",
-                                                            "stop")
-                                                    .contains(frame.action)
-                                    || !server
-                                            && !Set.of("scene", "saved", "error", "frame")
-                                                    .contains(frame.action)) return;
-                            Object key = server ? ctx.player() : CLIENT;
-                            String json = receive(key, frame);
-                            if (json == null) return;
-                            if (server)
-                                FactoryServer.handle(
-                                        (ServerPlayer) ctx.player(), frame.action, json);
-                            else ClientBridge.receive(frame.action, json);
-                        });
-    }
 
     private static synchronized String receive(Object key, Frame p) {
         if (p.count < 1 || p.count > (MAX + PART - 1) / PART || p.index < 0 || p.index >= p.count)
@@ -119,10 +110,10 @@ public final class Wire {
     }
 
     public static void request(String action, String json) {
-        send(action, json, PacketDistributor::sendToServer);
+        send(action, json, CHANNEL::sendToServer);
     }
 
     static void reply(ServerPlayer player, String action, String json) {
-        send(action, json, p -> PacketDistributor.sendToPlayer(player, p));
+        send(action, json, p -> CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), p));
     }
 }

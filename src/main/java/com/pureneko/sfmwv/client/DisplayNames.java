@@ -5,7 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 
 final class DisplayNames {
     static String type(String id) {
-        var key = ResourceLocation.parse(id);
+        var key = new ResourceLocation(id);
         return Component.translatableWithFallback(
                         "sfmwv.type." + key.toLanguageKey(), key.getPath().replace('_', ' '))
                 .getString();

@@ -7,7 +7,7 @@ import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.*;
-import net.neoforged.fml.ModList;
+import net.minecraftforge.fml.ModList;
 
 import java.util.List;
 
@@ -17,7 +17,7 @@ public final class FilterJeiTest implements IModPlugin {
 
     @Override
     public ResourceLocation getPluginUid() {
-        return ResourceLocation.fromNamespaceAndPath("sfmwv", "test");
+        return new ResourceLocation("sfmwv", "test");
     }
 
     @Override
@@ -41,7 +41,7 @@ public final class FilterJeiTest implements IModPlugin {
                 .contains("minecraft:water")) throw new AssertionError("water bucket contents");
         drop(
                 fluid,
-                new net.neoforged.neoforge.fluids.FluidStack(
+                new net.minecraftforge.fluids.FluidStack(
                         net.minecraft.world.level.material.Fluids.LAVA, 1000));
         if (!editor.design
                 .get(editor.currentLabel(), tank, "top", "sfm:fluid")
@@ -49,10 +49,9 @@ public final class FilterJeiTest implements IModPlugin {
                 .ids()
                 .contains("minecraft:lava")) throw new AssertionError("JEI lava");
         if (ModList.get().isLoaded("mekanism")) {
-            var chemical = new FilterScreen(editor, tank, "top", types, "sfm:chemical");
+            var chemical = new FilterScreen(editor, tank, "top", types, "sfm:gas");
             mc.setScreen(chemical);
-            if (!types.contains("sfm:chemical"))
-                throw new AssertionError("SFM chemical capability");
+            if (!types.contains("sfm:gas")) throw new AssertionError("SFM chemical capability");
             boolean found = false;
             for (var kind : runtime.getIngredientManager().getRegisteredIngredientTypes())
                 if (dropExample(chemical, kind)) {
@@ -61,7 +60,7 @@ public final class FilterJeiTest implements IModPlugin {
                 }
             if (!found
                     || editor.design
-                            .get(editor.currentLabel(), tank, "top", "sfm:chemical")
+                            .get(editor.currentLabel(), tank, "top", "sfm:gas")
                             .input()
                             .ids()
                             .isEmpty()) throw new AssertionError("Mekanism ghost");
@@ -85,7 +84,7 @@ public final class FilterJeiTest implements IModPlugin {
         for (var handler : helper.getGhostIngredientHandlers(screen)) {
             var targets = handler.getTargetsTyped(screen, typed, true);
             if (!targets.isEmpty()) {
-                targets.getFirst().accept(ingredient);
+                targets.get(0).accept(ingredient);
                 handler.onComplete();
                 return;
             }

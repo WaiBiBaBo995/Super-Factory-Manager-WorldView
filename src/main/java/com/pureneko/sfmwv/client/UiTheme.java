@@ -4,7 +4,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.client.gui.widget.ExtendedButton;
+import net.minecraftforge.client.gui.widget.ExtendedButton;
 
 /** Container textures keep their pixel borders when panels grow to the screen size. */
 final class UiTheme {
@@ -12,9 +12,9 @@ final class UiTheme {
     static final int MUTED = 0xff606060;
     static final int ERROR = 0xffa32020;
     private static final ResourceLocation MANAGER =
-            ResourceLocation.fromNamespaceAndPath("sfm", "textures/gui/container/manager.png");
+            new ResourceLocation("sfm", "textures/gui/container/manager.png");
     private static final ResourceLocation INVENTORY =
-            ResourceLocation.withDefaultNamespace("textures/gui/container/inventory.png");
+            new ResourceLocation("textures/gui/container/inventory.png");
 
     static void manager(GuiGraphics g, int x, int y, int width, int height) {
         panel(g, MANAGER, x, y, width, height);
@@ -74,7 +74,18 @@ final class UiTheme {
                 super.renderWidget(g, x, y, dt);
                 return;
             }
-            g.blitSprite(SPRITES.get(false, false), getX(), getY(), getWidth(), getHeight());
+            g.blitNineSliced(
+                    WIDGETS_LOCATION,
+                    getX(),
+                    getY(),
+                    getWidth(),
+                    getHeight(),
+                    20,
+                    4,
+                    200,
+                    20,
+                    0,
+                    46);
             g.renderOutline(getX(), getY(), getWidth(), getHeight(), 0xff373737);
             var font = net.minecraft.client.Minecraft.getInstance().font;
             var text =

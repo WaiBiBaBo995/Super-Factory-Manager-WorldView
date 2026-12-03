@@ -113,9 +113,9 @@ final class RoutesScreen extends EditorPanel {
                     openGroup(Math.max(0, group - 1));
                 });
         int col = (width - 16) / 3;
-        from = Math.clamp(from, 0, Math.max(0, names.size() - 1));
-        to = Math.clamp(to, 0, Math.max(0, names.size() - 1));
-        type = Math.clamp(type, 0, types.size() - 1);
+        from = net.minecraft.util.Mth.clamp(from, 0, Math.max(0, names.size() - 1));
+        to = net.minecraft.util.Mth.clamp(to, 0, Math.max(0, names.size() - 1));
+        type = net.minecraft.util.Mth.clamp(type, 0, types.size() - 1);
         selectors[0] = button(5, 44, col, "从 " + name(from) + " ▾", () -> openChoices(0));
         selectors[1] = button(8 + col, 44, col, "到 " + name(to) + " ▾", () -> openChoices(1));
         selectors[2] =
@@ -165,7 +165,7 @@ final class RoutesScreen extends EditorPanel {
                         .active =
                 picked && t.steps.get(selected).route() == null;
         int rows = Math.max(1, (height - 132) / 19);
-        first = Math.clamp(first, 0, Math.max(0, t.steps.size() - rows));
+        first = net.minecraft.util.Mth.clamp(first, 0, Math.max(0, t.steps.size() - rows));
         for (int i = first; i < Math.min(t.steps.size(), first + rows); i++) {
             int at = i;
             var row = t.steps.get(i);
@@ -306,7 +306,7 @@ final class RoutesScreen extends EditorPanel {
             rows.clear();
             var anchor = selectors[kind];
             panelWidth = Math.min(width - 10, Math.max(160, anchor.getWidth()));
-            left = Math.clamp(anchor.getX(), 5, width - panelWidth - 5);
+            left = net.minecraft.util.Mth.clamp(anchor.getX(), 5, width - panelWidth - 5);
             top = anchor.getY() + anchor.getHeight() + 1;
             count = Math.min(Math.min(8, values.size()), Math.max(1, (height - top - 32) / ROW));
             panelHeight = 28 + count * ROW;
@@ -314,7 +314,9 @@ final class RoutesScreen extends EditorPanel {
             matches = new ArrayList<>();
             for (int i = 0; i < values.size(); i++) matches.add(i);
             cursor = chosen;
-            offset = Math.clamp(chosen - count / 2, 0, Math.max(0, matches.size() - count));
+            offset =
+                    net.minecraft.util.Mth.clamp(
+                            chosen - count / 2, 0, Math.max(0, matches.size() - count));
             search =
                     addRenderableWidget(
                             new EditBox(font, left + 5, top + 5, panelWidth - 10, 16, txt("搜索")));
@@ -338,7 +340,7 @@ final class RoutesScreen extends EditorPanel {
         private void rebuildRows() {
             rows.forEach(this::removeWidget);
             rows.clear();
-            offset = Math.clamp(offset, 0, Math.max(0, matches.size() - count));
+            offset = net.minecraft.util.Mth.clamp(offset, 0, Math.max(0, matches.size() - count));
             for (int i = offset; i < Math.min(matches.size(), offset + count); i++) {
                 int index = matches.get(i);
                 var row =
@@ -398,7 +400,7 @@ final class RoutesScreen extends EditorPanel {
             if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) {
                 if (!matches.isEmpty()) {
                     cursor =
-                            Math.clamp(
+                            net.minecraft.util.Mth.clamp(
                                     cursor + (key == GLFW.GLFW_KEY_DOWN ? 1 : -1),
                                     0,
                                     matches.size() - 1);
@@ -475,7 +477,7 @@ final class RoutesScreen extends EditorPanel {
         @Override
         protected void init() {
             int count = Math.max(1, (height - 58) / 18);
-            top = Math.clamp(top, 0, Math.max(0, names.size() - count));
+            top = net.minecraft.util.Mth.clamp(top, 0, Math.max(0, names.size() - count));
             for (int i = top; i < Math.min(names.size(), top + count); i++) {
                 String n = names.get(i);
                 addRenderableWidget(

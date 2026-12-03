@@ -16,8 +16,8 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.minecraftforge.client.model.data.ModelData;
+import net.minecraftforge.fml.ModList;
 
 import java.util.*;
 
@@ -28,7 +28,7 @@ final class ClocheClientTest {
 
     static void place(ServerLevel level, ServerPlayer player, BlockPos pos) {
         var block =
-                BuiltInRegistries.BLOCK.get(ResourceLocation.parse("immersiveengineering:cloche"));
+                BuiltInRegistries.BLOCK.get(new ResourceLocation("immersiveengineering:cloche"));
         var state = block.defaultBlockState();
         level.setBlockAndUpdate(pos, state);
         var context =

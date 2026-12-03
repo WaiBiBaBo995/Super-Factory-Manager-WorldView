@@ -15,14 +15,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.minecraftforge.client.model.data.ModelData;
 
 import java.util.*;
 
 /** The miner has one baked model. Its proxies return the entire translated outline. */
 final class MinerPreview {
-    private static final ResourceLocation MINER =
-            ResourceLocation.fromNamespaceAndPath("mekanism", "digital_miner");
+    private static final ResourceLocation MINER = new ResourceLocation("mekanism", "digital_miner");
 
     record Part(BlockPos master, List<PreviewMesh.Quad> quads) {}
 
@@ -112,7 +111,7 @@ final class MinerPreview {
                 result.add(
                         new PreviewMesh.Quad(
                                 q.layer(),
-                                points.getFirst(),
+                                points.get(0),
                                 points.get(i - 1),
                                 points.get(i),
                                 points.get(i)));
@@ -122,7 +121,7 @@ final class MinerPreview {
             List<PreviewMesh.Vertex> input, Axis axis, int bound, int sign) {
         var output = new ArrayList<PreviewMesh.Vertex>();
         if (input.isEmpty()) return output;
-        var prev = input.getLast();
+        var prev = input.get(input.size() - 1);
         double a = (prev.point.get(axis) - bound) * sign;
         for (var point : input) {
             double b = (point.point.get(axis) - bound) * sign;

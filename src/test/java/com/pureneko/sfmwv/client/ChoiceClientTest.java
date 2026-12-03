@@ -250,7 +250,7 @@ final class ChoiceClientTest {
             var filter = (FilterScreen) mc.screen;
             capture("icon-type-filter");
             filter.addGhost(
-                    new net.neoforged.neoforge.fluids.FluidStack(
+                    new net.minecraftforge.fluids.FluidStack(
                             net.minecraft.world.level.material.Fluids.WATER, 1000));
             require(
                     s.design

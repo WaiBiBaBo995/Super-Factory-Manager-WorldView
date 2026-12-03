@@ -317,7 +317,7 @@ public final class ProgramEditor {
                     || access.slotqualifier() != null) return null;
             List<String> names =
                     access.label().stream().map(node -> unquote(node.getText())).toList();
-            String label = owner(names.getFirst());
+            String label = owner(names.get(0));
             if (names.stream().anyMatch(name -> !owner(name).equals(label))) return null;
             if (in != null) {
                 if (from != null && !from.equals(label)) return null;
@@ -360,16 +360,14 @@ public final class ProgramEditor {
                 for (var id : exclusion.resourceIdList().resourceId())
                     excluded.add((ResourceIdentifier<?, ?, ?>) ast.visit(id));
             String kind =
-                    resources.isEmpty()
-                            ? ITEM
-                            : resources.getFirst().getResourceTypeId().toString();
+                    resources.isEmpty() ? ITEM : resources.get(0).getResourceTypeId().toString();
             if (type != null && !type.equals(kind)) return null;
             type = kind;
             boolean all =
                     resources.isEmpty()
                             || resources.size() == 1
-                                    && resources.getFirst().resourceNamespace.equals(".*")
-                                    && resources.getFirst().resourceName.equals(".*");
+                                    && resources.get(0).resourceNamespace.equals(".*")
+                                    && resources.get(0).resourceName.equals(".*");
             if (!all && !excluded.isEmpty()) return null;
             List<String> ids = new ArrayList<>();
             for (var id : all ? excluded : resources) {

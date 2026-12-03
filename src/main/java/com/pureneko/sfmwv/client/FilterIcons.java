@@ -8,13 +8,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.ModList;
 
 final class FilterIcons {
     static Component draw(GuiGraphics g, int x, int y, String type, String id) {
-        var key = ResourceLocation.parse(id);
+        var key = new ResourceLocation(id);
         if (type.equals("sfm:item")) {
             var item = BuiltInRegistries.ITEM.getOptional(key);
             if (item.isPresent()) {
@@ -28,7 +28,7 @@ final class FilterIcons {
                 var stack = new FluidStack(fluid.get(), 1000);
                 var style = IClientFluidTypeExtensions.of(fluid.get());
                 sprite(g, x, y, style.getStillTexture(stack), style.getTintColor(stack));
-                return stack.getHoverName();
+                return stack.getDisplayName();
             }
         } else if (ModList.get().isLoaded("mekanism")
                 && switch (type) {
@@ -36,7 +36,7 @@ final class FilterIcons {
                             true;
                     default -> false;
                 }) {
-            var name = ChemicalIcon.draw(g, x, y, key);
+            var name = ChemicalIcon.draw(g, x, y, type, key);
             if (name != null) return name;
         }
         g.renderItem(
@@ -64,10 +64,17 @@ final class FilterIcons {
 
     // Only resolved on clients where Mekanism has registered its chemical registry.
     private static final class ChemicalIcon {
-        static Component draw(GuiGraphics g, int x, int y, ResourceLocation key) {
-            var value = mekanism.api.MekanismAPI.CHEMICAL_REGISTRY.getOptional(key);
-            if (value.isEmpty()) return null;
-            var chemical = value.get();
+        static Component draw(GuiGraphics g, int x, int y, String type, ResourceLocation key) {
+            var registry =
+                    switch (type) {
+                        case "sfm:gas" -> mekanism.api.MekanismAPI.gasRegistry();
+                        case "sfm:infusion" -> mekanism.api.MekanismAPI.infuseTypeRegistry();
+                        case "sfm:pigment" -> mekanism.api.MekanismAPI.pigmentRegistry();
+                        case "sfm:slurry" -> mekanism.api.MekanismAPI.slurryRegistry();
+                        default -> null;
+                    };
+            if (registry == null || !registry.containsKey(key)) return null;
+            var chemical = registry.getValue(key);
             sprite(g, x, y, chemical.getIcon(), chemical.getTint());
             return chemical.getTextComponent();
         }

@@ -136,7 +136,7 @@ public final class ReviewScreen extends EditorPanel {
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
         first =
-                Math.clamp(
+                net.minecraft.util.Mth.clamp(
                         first + (dy > 0 ? -3 : 3),
                         0,
                         Math.max(0, lines.size() - Math.max(1, (height - 77) / 11)));

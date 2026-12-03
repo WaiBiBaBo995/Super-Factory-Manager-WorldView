@@ -12,7 +12,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.capabilities.ItemCapability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 import java.util.*;
 
@@ -151,7 +151,7 @@ public final class FilterScreen extends EditorPanel {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private String id(Object ingredient) {
-        var resource = (ResourceType) SFMResourceTypes.registry().get(ResourceLocation.parse(type));
+        var resource = (ResourceType) SFMResourceTypes.registry().get(new ResourceLocation(type));
         if (resource == null
                 || !resource.matchesStackType(ingredient)
                 || resource.isEmpty(ingredient)) return null;
@@ -176,21 +176,24 @@ public final class FilterScreen extends EditorPanel {
             addGhost(stack);
             return;
         }
-        var resource = (ResourceType) SFMResourceTypes.registry().get(ResourceLocation.parse(type));
+        var resource = (ResourceType) SFMResourceTypes.registry().get(new ResourceLocation(type));
         Set<String> options = new LinkedHashSet<>();
-        for (var cap : ItemCapability.getAll()) {
-            if (cap.contextClass() != void.class
-                    || !resource.capabilityKind()
-                            .capabilityKind()
-                            .typeClass()
-                            .isAssignableFrom(cap.typeClass())) continue;
-            Object handler = stack.getCapability(cap, null);
-            if (handler == null || !resource.matchesCapabilityHandler(handler)) continue;
-            for (int i = 0; i < resource.getSlots(handler); i++) {
-                String key = id(resource.getStackInSlot(handler, i));
-                if (key != null) options.add(key);
-            }
+        var capability =
+                switch (type) {
+                    case "sfm:item" -> ForgeCapabilities.ITEM_HANDLER;
+                    case "sfm:fluid" -> ForgeCapabilities.FLUID_HANDLER_ITEM;
+                    default -> null;
+                };
+        if (capability != null) {
+            Object handler = stack.getCapability(capability).orElse(null);
+            if (handler != null && resource.matchesCapabilityHandler(handler))
+                for (int i = 0; i < resource.getSlots(handler); i++) {
+                    String key = id(resource.getStackInSlot(handler, i));
+                    if (key != null) options.add(key);
+                }
         }
+        if (net.minecraftforge.fml.ModList.get().isLoaded("mekanism"))
+            ChemicalInventory.collect(stack, resource, options);
         if (options.size() == 1) add(options.iterator().next());
         else {
             choices = List.copyOf(options);
@@ -419,7 +422,7 @@ public final class FilterScreen extends EditorPanel {
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
         if (!dropArea().contains((int) x, (int) y)) return false;
         offset =
-                Math.clamp(
+                net.minecraft.util.Mth.clamp(
                         offset + (dy > 0 ? -1 : 1),
                         0,
                         Math.max(0, entries().size() - visibleRows()));

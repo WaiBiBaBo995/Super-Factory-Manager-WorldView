@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.ModList;
+import net.minecraftforge.fml.ModList;
 
 import java.util.*;
 
@@ -32,7 +32,7 @@ final class SurfaceClientTest {
         if (!withMiner()) return;
         var state =
                 BuiltInRegistries.BLOCK
-                        .get(ResourceLocation.parse("mekanism:digital_miner"))
+                        .get(new ResourceLocation("mekanism:digital_miner"))
                         .defaultBlockState();
         world.setBlockAndUpdate(MINER, state);
         state.getBlock().setPlacedBy(world, MINER, state, player, new ItemStack(state.getBlock()));
@@ -82,7 +82,7 @@ final class SurfaceClientTest {
                 throw new AssertionError("test must connect only to miner proxy: " + nodes);
             var fluid =
                     BuiltInRegistries.BLOCK
-                            .get(ResourceLocation.parse("mekanism:heavy_water"))
+                            .get(new ResourceLocation("mekanism:heavy_water"))
                             .defaultBlockState();
             if (fluid.getFluidState().isEmpty()) throw new AssertionError("Mekanism fluid fixture");
             addFluid(mc, nodes, lava.west(2), fluid);

@@ -14,7 +14,7 @@ import ca.teamdman.sfml.ast.*;
 import net.minecraft.core.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
-import net.neoforged.neoforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidStack;
 
 import org.antlr.v4.runtime.*;
 
@@ -175,7 +175,7 @@ final class FactorySimulation {
         } catch (RuntimeException ex) {
             stopped = true;
             String reason = Objects.toString(ex.getMessage(), ex.getClass().getSimpleName());
-            if (trace.isEmpty() || trace.getLast().number() != line)
+            if (trace.isEmpty() || trace.get(trace.size() - 1).number() != line)
                 trace.add(new Line(line, sourceLines[line - 1], List.of(), List.of(), ""));
             return new SimulationFrame(
                     id, time, Long.MAX_VALUE, List.copyOf(trace), "第 " + line + " 行：" + reason);
@@ -340,7 +340,7 @@ final class FactorySimulation {
         List<Path> paths = new ArrayList<>();
         for (boolean truth : new boolean[] {true, false}) {
             budget();
-            var fork = path.assume(unknowns.getFirst(), truth);
+            var fork = path.assume(unknowns.get(0), truth);
             var rest = new ArrayList<String>();
             Boolean evaluated = condition(stmt.boolexpr(i), ctx, fork, rest);
             paths.addAll(choose(stmt, i, fork, ctx, evaluated, rest));

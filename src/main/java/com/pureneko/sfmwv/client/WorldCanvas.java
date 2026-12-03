@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.minecraftforge.client.model.data.ModelData;
 
 import java.util.*;
 
@@ -59,7 +59,7 @@ final class WorldCanvas {
     }
 
     private static final ResourceLocation CLOCHE =
-            ResourceLocation.fromNamespaceAndPath("immersiveengineering", "cloche");
+            new ResourceLocation("immersiveengineering", "cloche");
 
     private static boolean cloche(BlockState state) {
         return CLOCHE.equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()));
@@ -103,7 +103,7 @@ final class WorldCanvas {
         var statsZ = new IntSummaryStatistics();
         var level = Minecraft.getInstance().level;
         var miners = new HashSet<BlockPos>();
-        boolean withMekanism = net.neoforged.fml.ModList.get().isLoaded("mekanism");
+        boolean withMekanism = net.minecraftforge.fml.ModList.get().isLoaded("mekanism");
         scene.blocks()
                 .forEach(
                         (packed, node) -> {
@@ -157,7 +157,8 @@ final class WorldCanvas {
         this.y = y;
         this.w = Math.max(1, w);
         this.h = Math.max(1, h);
-        if (pixels.length == 0) scale = Math.clamp(Math.min(w, h) * .68 / extent, 2, 44);
+        if (pixels.length == 0)
+            scale = net.minecraft.util.Mth.clamp(Math.min(w, h) * .68 / extent, 2, 44);
         dirty = true;
     }
 
@@ -174,13 +175,13 @@ final class WorldCanvas {
             panY += dy;
         } else {
             yaw += dx * .012;
-            pitch = Math.clamp(pitch + dy * .012, -1.56, 1.56);
+            pitch = net.minecraft.util.Mth.clamp(pitch + dy * .012, -1.56, 1.56);
         }
         dirty = true;
     }
 
     void zoom(double steps) {
-        scale = Math.clamp(scale * Math.pow(1.16, steps), .5, 140);
+        scale = net.minecraft.util.Mth.clamp(scale * Math.pow(1.16, steps), .5, 140);
         dirty = true;
     }
 
@@ -637,11 +638,10 @@ final class WorldCanvas {
             GuiGraphics g, Set<Long> selected, Set<Long> preview, Hit hovered, boolean foreground) {
         var shader = FaceMarks.shader();
         if (shader == null) return;
-        var mesh =
-                com.mojang.blaze3d.vertex.Tesselator.getInstance()
-                        .begin(
-                                com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS,
-                                com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR);
+        var mesh = com.mojang.blaze3d.vertex.Tesselator.getInstance().getBuilder();
+        mesh.begin(
+                com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS,
+                com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR);
         var matrix = g.pose().last().pose();
         for (Face f : faces) {
             if (!visibleFaces.get(f.id) || focus != null && (f.hit.pos == focus) != foreground)
@@ -674,7 +674,7 @@ final class WorldCanvas {
                     FaceMarks.glyph(glyph.mark.type),
                     color);
         }
-        var batch = mesh.build();
+        var batch = mesh.endOrDiscardIfEmpty();
         if (batch == null) return;
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(false);
@@ -725,8 +725,9 @@ final class WorldCanvas {
         double py = a.y + (b.y - a.y) * u + (c.y - a.y) * v + (d.y + a.y - b.y - c.y) * uv;
         double pz = a.z + (b.z - a.z) * u + (c.z - a.z) * v + (d.z + a.z - b.z - c.z) * uv;
         float z = (float) (100 + pz * Math.min(scale, 120 / extent) + (glyph == 0 ? .02 : .04));
-        mesh.addVertex(matrix, (float) (x + px), (float) (y + py), z)
-                .setUv(glyph * 2 + textureU, textureV)
-                .setColor(color);
+        mesh.vertex(matrix, (float) (x + px), (float) (y + py), z)
+                .uv(glyph * 2 + textureU, textureV)
+                .color(color)
+                .endVertex();
     }
 }
