@@ -1,5 +1,7 @@
 # Super Factory Manager WorldView
 
+**简体中文** · [English](README.en.md)
+
 Minecraft 26.1.2 NeoForge，模组版本 1.0.0，modid `sfmwv`，包名 `com.pureneko.sfmwv`。客户端和服务端安装对应的 WorldView 与官方 SFM 4.34.0。开发加载器版本 26.1.2.130，Java 25。
 
 可选联动开发版本为 JEI 29.54.0.123、MezzConfig 0.7.1。
