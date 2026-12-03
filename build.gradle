@@ -1,0 +1,59 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+group = 'com.pureneko.sfmwv'
+version = '1.0.0'
+base { archivesName = 'sfmwv-1.21.1-neoforge' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.blamejared.com' } }
+        filter { includeGroup 'mezz.jei' }
+    }
+}
+neoForge {
+    version = '21.1.248'
+    runs {
+        client {
+            client()
+            if (providers.gradleProperty('worldviewClientTest').isPresent()) {
+                gameDirectory = file('build/client-test')
+                systemProperty 'sfmwv.clientTest', 'true'
+            }
+        }
+        server { server(); gameDirectory = file('run-server'); programArgument '--nogui' }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('build/gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'sfmwv'
+        }
+    }
+    mods {
+        sfmwv {
+            sourceSet(sourceSets.main)
+            if (providers.gradleProperty('worldviewTests').isPresent() || providers.gradleProperty('worldviewClientTest').isPresent()) sourceSet(sourceSets.test)
+        }
+    }
+}
+dependencies {
+    compileOnly 'org.antlr:antlr4-runtime:4.13.1'
+    if (providers.gradleProperty('offlineModJars').isPresent()) {
+        implementation files('.local/sfm.jar')
+        compileOnly files('.local/jei.jar', '.local/mekanism.jar')
+        if (!providers.gradleProperty('withoutJei').isPresent()) runtimeOnly files('.local/jei.jar')
+    } else {
+        implementation 'maven.modrinth:super-factory-manager:HWz24fIm'
+        compileOnly 'maven.modrinth:mekanism:5KzzycBT'
+        compileOnly 'mezz.jei:jei-1.21.1-neoforge:19.21.2.313'
+        if (!providers.gradleProperty('withoutJei').isPresent()) runtimeOnly 'mezz.jei:jei-1.21.1-neoforge:19.21.2.313'
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

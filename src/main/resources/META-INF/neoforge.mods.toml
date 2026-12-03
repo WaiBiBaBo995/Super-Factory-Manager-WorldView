@@ -1,0 +1,29 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="sfmwv"
+version="1.0.0"
+displayName="Super Factory Manager WorldView"
+description="Edit the cable network, label assignments, resource routes and filters inside a Factory Manager."
+[[dependencies.sfmwv]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.248,21.2)"
+side="BOTH"
+[[dependencies.sfmwv]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+side="BOTH"
+[[dependencies.sfmwv]]
+modId="sfm"
+type="required"
+versionRange="[4.34.0,5)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.sfmwv]]
+modId="jei"
+type="optional"
+versionRange="[19,20)"
+side="CLIENT"
