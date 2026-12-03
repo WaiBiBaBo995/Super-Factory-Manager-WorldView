@@ -7,10 +7,10 @@ import ca.teamdman.sfm.common.resourcetype.ResourceType;
 
 import com.pureneko.sfmwv.Design;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.capabilities.ItemCapability;
 
@@ -28,8 +28,14 @@ public final class FilterScreen extends EditorPanel {
     private final Map<Design.Flow, Design.Filter> drafts = new EnumMap<>(Design.Flow.class);
     private List<Long> changes = List.of();
     private int eligible;
-    private ResourceLocation backdrop;
-    private int backdropWidth, backdropHeight;
+    private Identifier backdrop;
+    private int backdropWidth, backdropHeight, captureGeneration;
+    private boolean capturePending, backdropPrimed, panelReady;
+
+    public boolean showsPanel() {
+        return panelReady;
+    }
+
     private int offset;
     private static final int ROW_HEIGHT = 18;
     private List<String> choices = List.of();
@@ -151,7 +157,12 @@ public final class FilterScreen extends EditorPanel {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private String id(Object ingredient) {
-        var resource = (ResourceType) SFMResourceTypes.registry().get(ResourceLocation.parse(type));
+        var resource =
+                (ResourceType)
+                        SFMResourceTypes.registry()
+                                .get(Identifier.parse(type))
+                                .map(net.minecraft.core.Holder::value)
+                                .orElse(null);
         if (resource == null
                 || !resource.matchesStackType(ingredient)
                 || resource.isEmpty(ingredient)) return null;
@@ -176,15 +187,22 @@ public final class FilterScreen extends EditorPanel {
             addGhost(stack);
             return;
         }
-        var resource = (ResourceType) SFMResourceTypes.registry().get(ResourceLocation.parse(type));
+        var resource =
+                (ResourceType)
+                        SFMResourceTypes.registry()
+                                .get(Identifier.parse(type))
+                                .map(net.minecraft.core.Holder::value)
+                                .orElse(null);
         Set<String> options = new LinkedHashSet<>();
+        var access = net.neoforged.neoforge.transfer.access.ItemAccess.forStack(stack.copy());
         for (var cap : ItemCapability.getAll()) {
-            if (cap.contextClass() != void.class
-                    || !resource.capabilityKind()
-                            .capabilityKind()
-                            .typeClass()
-                            .isAssignableFrom(cap.typeClass())) continue;
-            Object handler = stack.getCapability(cap, null);
+            if (!cap.name().equals(resource.capabilityKind().capabilityKind().name())) continue;
+            Object context =
+                    cap.contextClass() == net.neoforged.neoforge.transfer.access.ItemAccess.class
+                            ? access
+                            : null;
+            if (context == null && cap.contextClass() != void.class) continue;
+            Object handler = ((ItemCapability) cap).getCapability(stack.copy(), context);
             if (handler == null || !resource.matchesCapabilityHandler(handler)) continue;
             for (int i = 0; i < resource.getSlots(handler); i++) {
                 String key = id(resource.getStackInSlot(handler, i));
@@ -283,12 +301,12 @@ public final class FilterScreen extends EditorPanel {
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float dt) {
-        drawBackdrop(g);
+    public void render(GuiGraphicsExtractor g, int mx, int my, float dt) {
+        if (!drawBackdrop(g)) return;
         g.fill(0, 0, width, height, 0x800e151a);
         int x = left(), y = top(), w = panelWidth(), iy = inventoryY();
         UiTheme.container(g, x, y, w, panelHeight());
-        g.drawString(
+        g.text(
                 font,
                 font.plainSubstrByWidth(
                         getTitle().getString() + " · " + DisplayNames.side(side), w - 48),
@@ -297,7 +315,7 @@ public final class FilterScreen extends EditorPanel {
                 UiTheme.TEXT,
                 false);
         if (bulk) {
-            g.drawString(
+            g.text(
                     font,
                     font.plainSubstrByWidth(
                             label
@@ -310,7 +328,7 @@ public final class FilterScreen extends EditorPanel {
                     y + 21,
                     UiTheme.TEXT,
                     false);
-            g.drawString(
+            g.text(
                     font,
                     "可用 "
                             + eligible
@@ -333,7 +351,7 @@ public final class FilterScreen extends EditorPanel {
                 0xff8b8b8b);
         var entries = entries();
         if (entries.isEmpty())
-            g.drawWordWrap(
+            g.textWithWordWrap(
                     font,
                     txt("从物品栏点击添加，或从 JEI 拖入此处"),
                     x + 7,
@@ -348,14 +366,14 @@ public final class FilterScreen extends EditorPanel {
             if (hot)
                 g.fill(area.getX(), ry, area.getX() + area.getWidth(), ry + ROW_HEIGHT, 0xffb2b2b2);
             var name = FilterIcons.draw(g, area.getX() + 2, ry + 1, type, id);
-            g.drawString(
+            g.text(
                     font,
                     compactId(id, area.getWidth() - 33),
                     area.getX() + 21,
                     ry + 5,
                     UiTheme.TEXT,
                     false);
-            g.drawString(
+            g.text(
                     font,
                     choices.isEmpty() ? "×" : "＋",
                     area.getX() + area.getWidth() - 10,
@@ -364,7 +382,7 @@ public final class FilterScreen extends EditorPanel {
                     false);
             if (hot) tooltip = List.of(name, txt(id));
         }
-        g.drawString(
+        g.text(
                 font,
                 font.plainSubstrByWidth(info.isEmpty() ? "物品栏" : info, w - 8),
                 x + 4,
@@ -377,16 +395,17 @@ public final class FilterScreen extends EditorPanel {
             int px = sx + (i % 9) * 18, py = iy + (i / 9) * 18 + (i >= 27 ? 4 : 0);
             var stack = minecraft.player.getInventory().getItem((i + 9) % 36);
             UiTheme.slot(g, px, py);
-            g.renderItem(stack, px + 1, py + 1);
+            g.item(stack, px + 1, py + 1);
             if (mx >= px && mx < px + 17 && my >= py && my < py + 17) hover = stack;
         }
         super.render(g, mx, my, dt);
-        if (!hover.isEmpty()) g.renderTooltip(font, hover, mx, my);
-        else if (!tooltip.isEmpty()) g.renderComponentTooltip(font, tooltip, mx, my);
+        if (!hover.isEmpty()) g.setTooltipForNextFrame(font, hover, mx, my);
+        else if (!tooltip.isEmpty()) g.setComponentTooltipForNextFrame(font, tooltip, mx, my);
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int b) {
+        if (!panelReady) return true;
         if (super.mouseClicked(mx, my, b)) return true;
         if (b != 0) return false;
         var area = dropArea();
@@ -417,6 +436,7 @@ public final class FilterScreen extends EditorPanel {
 
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        if (!panelReady) return true;
         if (!dropArea().contains((int) x, (int) y)) return false;
         offset =
                 Math.clamp(
@@ -426,47 +446,75 @@ public final class FilterScreen extends EditorPanel {
         return true;
     }
 
-    private void drawBackdrop(GuiGraphics g) {
+    private boolean drawBackdrop(GuiGraphicsExtractor g) {
         var target = minecraft.getMainRenderTarget();
-        if (backdrop == null
-                || backdropWidth != target.width
+        if (backdropWidth != target.width
                 || backdropHeight != target.height
                 || editor.width != width
                 || editor.height != height) {
             releaseBackdrop();
-            if (editor.width != width || editor.height != height)
-                editor.resize(minecraft, width, height);
-            editor.render(g, -10000, -10000, 0);
-            g.flush();
-            var image = net.minecraft.client.Screenshot.takeScreenshot(target);
-            backdropWidth = image.getWidth();
-            backdropHeight = image.getHeight();
-            backdrop =
-                    minecraft
-                            .getTextureManager()
-                            .register(
-                                    "sfmwv_filter_backdrop",
-                                    new net.minecraft.client.renderer.texture.DynamicTexture(
-                                            image));
-            com.mojang.blaze3d.systems.RenderSystem.clear(
-                    org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT,
-                    net.minecraft.client.Minecraft.ON_OSX);
+            backdropWidth = target.width;
+            backdropHeight = target.height;
+            if (editor.width != width || editor.height != height) editor.resize(width, height);
         }
-        g.blit(
-                backdrop,
-                0,
-                0,
-                width,
-                height,
-                0f,
-                0f,
-                backdropWidth,
-                backdropHeight,
-                backdropWidth,
-                backdropHeight);
+        if (!panelReady) {
+            editor.render(g, -10000, -10000, 0);
+            backdropPrimed = true;
+            return false;
+        }
+        if (backdrop == null && !capturePending) {
+            capturePending = true;
+            int generation = captureGeneration;
+            net.minecraft.client.Screenshot.takeScreenshot(
+                    target,
+                    image ->
+                            minecraft.execute(
+                                    () -> {
+                                        if (generation != captureGeneration) {
+                                            image.close();
+                                            return;
+                                        }
+                                        backdrop =
+                                                Identifier.fromNamespaceAndPath(
+                                                        "sfmwv",
+                                                        "filter_backdrop/"
+                                                                + Integer.toHexString(
+                                                                        System.identityHashCode(
+                                                                                this)));
+                                        minecraft
+                                                .getTextureManager()
+                                                .register(
+                                                        backdrop,
+                                                        new net.minecraft.client.renderer.texture
+                                                                .DynamicTexture(
+                                                                () -> "WorldView filter backdrop",
+                                                                image));
+                                        capturePending = false;
+                                    }));
+        }
+        if (backdrop == null) editor.render(g, -10000, -10000, 0);
+        else
+            g.blit(
+                    net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+                    backdrop,
+                    0,
+                    0,
+                    0,
+                    0,
+                    width,
+                    height,
+                    backdropWidth,
+                    backdropHeight,
+                    backdropWidth,
+                    backdropHeight);
+        g.nextStratum();
+        return true;
     }
 
     private void releaseBackdrop() {
+        captureGeneration++;
+        capturePending = false;
+        backdropPrimed = panelReady = false;
         if (backdrop != null) {
             minecraft.getTextureManager().release(backdrop);
             backdrop = null;
@@ -483,6 +531,7 @@ public final class FilterScreen extends EditorPanel {
     public void tick() {
         if (minecraft.player == null || minecraft.player.containerMenu != editor.parent.getMenu())
             minecraft.setScreen(null);
+        else if (backdropPrimed) panelReady = true;
     }
 
     @Override

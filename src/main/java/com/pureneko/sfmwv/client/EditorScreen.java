@@ -6,12 +6,12 @@ import ca.teamdman.sfm.client.screen.ManagerScreen;
 
 import com.pureneko.sfmwv.*;
 
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.block.Block;
 
 import org.lwjgl.glfw.GLFW;
@@ -298,7 +298,7 @@ final class EditorScreen extends EditorPanel {
     }
 
     @Override
-    public void render(GuiGraphics g, int x, int y, float dt) {
+    public void render(GuiGraphicsExtractor g, int x, int y, float dt) {
         mx = x;
         my = y;
         UiTheme.manager(g, 0, 0, width, height);
@@ -315,7 +315,7 @@ final class EditorScreen extends EditorPanel {
                 label,
                 showAll);
         if (boxing)
-            g.renderOutline(
+            g.outline(
                     (int) Math.min(ax, x),
                     (int) Math.min(ay, y),
                     (int) Math.abs(ax - x) + 1,
@@ -324,9 +324,8 @@ final class EditorScreen extends EditorPanel {
         if (simulation != null) simulation.render(g, font, x, y, dt, width);
         super.render(g, x, y, dt);
         String layerText = canvas.layer == null ? "Y · 全部" : "Y " + canvas.layer;
-        g.drawString(
-                font, layerText, width - 36 - font.width(layerText) / 2, 99, UiTheme.TEXT, false);
-        g.drawString(
+        g.text(font, layerText, width - 36 - font.width(layerText) / 2, 99, UiTheme.TEXT, false);
+        g.text(
                 font,
                 font.plainSubstrByWidth(
                         simulation != null
@@ -340,7 +339,7 @@ final class EditorScreen extends EditorPanel {
         if (simulation != null) {
             if (simulation.tooltip(g, font, x, y)) return;
             if (y >= height - 34 && y < height - 24) {
-                g.renderTooltip(font, txt(simulation.status()), x, y);
+                g.setTooltipForNextFrame(font, txt(simulation.status()), x, y);
                 return;
             }
             if (!showAll) return;
@@ -409,8 +408,8 @@ final class EditorScreen extends EditorPanel {
                                         + (tooltipFirst + rows)
                                         + " / "
                                         + lines.size()));
-                g.renderComponentTooltip(font, page, x, y);
-            } else g.renderComponentTooltip(font, lines, x, y);
+                g.setComponentTooltipForNextFrame(font, page, x, y);
+            } else g.setComponentTooltipForNextFrame(font, lines, x, y);
         }
     }
 

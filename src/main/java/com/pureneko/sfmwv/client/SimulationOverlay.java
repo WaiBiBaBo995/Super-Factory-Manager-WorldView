@@ -5,7 +5,7 @@ import static com.pureneko.sfmwv.SimulationFrame.*;
 import com.pureneko.sfmwv.*;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
@@ -185,7 +185,9 @@ final class SimulationOverlay {
     private static Vec3 point(Port p) {
         Vec3 center = Vec3.atCenterOf(BlockPos.of(p.pos()));
         Direction d = dir(p.side());
-        return d == null ? center : center.add(Vec3.atLowerCornerOf(d.getNormal()).scale(.495));
+        return d == null
+                ? center
+                : center.add(new Vec3(d.getStepX(), d.getStepY(), d.getStepZ()).scale(.495));
     }
 
     private boolean cable(BlockPos p) {
@@ -234,7 +236,7 @@ final class SimulationOverlay {
         return canvas.layer == null || Math.floor(p.y) == canvas.layer;
     }
 
-    private void dot(GuiGraphics g, Vec3 p, int color, int radius) {
+    private void dot(GuiGraphicsExtractor g, Vec3 p, int color, int radius) {
         if (!visible(p)) return;
         var q = canvas.screen(p);
         int x = (int) q.x(), y = (int) q.y();
@@ -243,11 +245,12 @@ final class SimulationOverlay {
 
     private List<Component> tooltip = List.of();
 
-    void render(GuiGraphics g, Font font, int mouseX, int mouseY, float partial, int width) {
+    void render(
+            GuiGraphicsExtractor g, Font font, int mouseX, int mouseY, float partial, int width) {
         tooltip = List.of();
         canvas.clip(g);
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 240);
+        g.pose().pushMatrix();
+        g.nextStratum();
         if (!history.isEmpty()) {
             Line active = history.getLast();
             for (Port p : active.highlights())
@@ -292,7 +295,7 @@ final class SimulationOverlay {
                             if (low >= high) continue;
                             if (low > 0 || high < 1) {
                                 double t = low > 0 ? low : high;
-                                g.drawString(
+                                g.text(
                                         font,
                                         b.y > a.y ? "↑" : "↓",
                                         (int) (start.x() + dx * t + ox),
@@ -311,17 +314,17 @@ final class SimulationOverlay {
                 }
                 if (!visibleIcon) continue;
                 double x = iconX - 8, y = iconY - 8;
-                g.pose().pushPose();
-                g.pose().translate(x, y, 2);
+                g.pose().pushMatrix();
+                g.pose().translate((float) x, (float) y);
                 Component title;
                 if (move.type().equals("sfm:forge_energy")) {
                     title = Component.literal(DisplayNames.type(move.type()));
-                    g.drawString(font, "⚡", 4, 3, 0xffffdb46);
+                    g.text(font, "⚡", 4, 3, 0xffffdb46);
                 } else if (move.resource().isEmpty()) {
                     title = Component.literal(DisplayNames.type(move.type()));
                     drawTypeIcon(g, 0, 0, move.type());
                 } else title = FilterIcons.draw(g, 0, 0, move.type(), move.resource());
-                g.pose().popPose();
+                g.pose().popMatrix();
                 if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16)
                     tooltip =
                             List.of(
@@ -342,12 +345,12 @@ final class SimulationOverlay {
                                                     + describe(move.to())));
             }
         }
-        g.pose().translate(0, 0, 220);
+        g.nextStratum();
         int y = 52;
         for (Line line : history) {
             boolean active = line == history.peekLast();
             String text = line.number() + "  " + line.text();
-            g.drawString(
+            g.text(
                     font,
                     font.plainSubstrByWidth(text, width - 90),
                     9,
@@ -356,54 +359,55 @@ final class SimulationOverlay {
                     true);
             y += 10;
         }
-        g.pose().popPose();
+        g.pose().popMatrix();
         g.disableScissor();
     }
 
-    private void arrow(GuiGraphics g, double x, double y, double dx, double dy, int color) {
+    private void arrow(
+            GuiGraphicsExtractor g, double x, double y, double dx, double dy, int color) {
         float length = (float) Math.hypot(dx, dy);
         if (length < .15) return;
         var pose = g.pose();
-        pose.pushPose();
-        pose.translate(x, y, 0);
-        pose.mulPose(com.mojang.math.Axis.ZP.rotation((float) Math.atan2(dy, dx)));
-        pose.pushPose();
-        pose.scale(length, .95f, 1);
+        pose.pushMatrix();
+        pose.translate((float) x, (float) y);
+        pose.rotate((float) Math.atan2(dy, dx));
+        pose.pushMatrix();
+        pose.scale(length, .95f);
         g.fill(0, -1, 1, 1, color);
-        pose.popPose();
+        pose.popMatrix();
         if (length >= 5) {
             int count = Math.max(1, (int) (length / 22));
             float wing = Math.min(4, length * .3f);
             for (int i = 0; i < count; i++)
                 for (int sign : new int[] {-1, 1}) {
-                    pose.pushPose();
-                    pose.translate(length * (i + .65) / count, 0, .1);
-                    pose.mulPose(com.mojang.math.Axis.ZP.rotation(sign * .55f));
-                    pose.scale(wing, .8f, 1);
+                    pose.pushMatrix();
+                    pose.translate((float) (length * (i + .65) / count), 0);
+                    pose.rotate(sign * .55f);
+                    pose.scale(wing, .8f);
                     g.fill(-1, -1, 0, 1, color);
-                    pose.popPose();
+                    pose.popMatrix();
                 }
         }
-        pose.popPose();
+        pose.popMatrix();
     }
 
     private static String describe(Port p) {
         return BlockPos.of(p.pos()).toShortString() + " " + DisplayNames.side(p.side());
     }
 
-    boolean tooltip(GuiGraphics g, Font f, int x, int y) {
+    boolean tooltip(GuiGraphicsExtractor g, Font f, int x, int y) {
         if (tooltip.isEmpty()) return false;
-        g.renderComponentTooltip(f, tooltip, x, y);
+        g.setComponentTooltipForNextFrame(f, tooltip, x, y);
         return true;
     }
 
-    private static void drawTypeIcon(GuiGraphics g, int x, int y, String type) {
+    private static void drawTypeIcon(GuiGraphicsExtractor g, int x, int y, String type) {
         var item =
                 switch (type) {
                     case "sfm:item" -> net.minecraft.world.item.Items.CHEST;
                     case "sfm:fluid" -> net.minecraft.world.item.Items.BUCKET;
                     default -> net.minecraft.world.item.Items.GLASS_BOTTLE;
                 };
-        g.renderItem(new net.minecraft.world.item.ItemStack(item), x, y);
+        g.item(new net.minecraft.world.item.ItemStack(item), x, y);
     }
 }

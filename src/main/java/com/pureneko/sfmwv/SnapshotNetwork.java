@@ -13,10 +13,15 @@ import net.minecraft.core.*;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
-import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.TransferPreconditions;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.resource.Resource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 import java.util.*;
 
@@ -96,7 +101,7 @@ final class SnapshotNetwork extends CableNetwork {
                     if (available.contains(key)) continue;
                     var found =
                             live.getCapability(type.capabilityKind(), pos, side, manager.logger);
-                    Object handler = found.inner();
+                    Object handler = found.isPresent() ? found.unwrap() : null;
                     if (handler == null
                             && buffer != null
                             && Set.of("sfm:item", "sfm:fluid", "sfm:forge_energy", "sfm:chemical")
@@ -119,9 +124,8 @@ final class SnapshotNetwork extends CableNetwork {
                         continue;
                     }
                     try {
-                        if (!(handler instanceof IItemHandler
-                                || handler instanceof IEnergyStorage
-                                || handler instanceof IFluidHandler
+                        if (!(handler instanceof ResourceHandler
+                                || handler instanceof EnergyHandler
                                 || ChemicalSnapshot.supportsIfLoaded(handler)))
                             throw new IllegalArgumentException("未支持的库存接口 " + type.displayAsCode());
                         Bank bank = new Bank(type, key, handler, owner);
@@ -141,9 +145,8 @@ final class SnapshotNetwork extends CableNetwork {
             Bank b = probe.bank;
             b.capture(probe.handler, samples.get(b.type), probe.owner);
             Object copy;
-            if (probe.handler instanceof IItemHandler) copy = new Items(b);
-            else if (probe.handler instanceof IEnergyStorage) copy = new Energy(b);
-            else if (probe.handler instanceof IFluidHandler) copy = new Fluids(b);
+            if (probe.handler instanceof ResourceHandler) copy = new Resources(b);
+            else if (probe.handler instanceof EnergyHandler) copy = new Energy(b);
             else copy = ChemicalSnapshot.handler(b);
             handlers.put(probe.key, copy);
             banks.put(probe.key, b);
@@ -235,15 +238,16 @@ final class SnapshotNetwork extends CableNetwork {
             extract = new long[n];
             physical = new int[n];
             boolean knownContainer =
-                    handler instanceof net.neoforged.neoforge.items.wrapper.InvWrapper
+                    handler instanceof net.neoforged.neoforge.transfer.item.VanillaContainerWrapper
                             || handler
-                                    instanceof net.neoforged.neoforge.items.wrapper.SidedInvWrapper;
+                                    instanceof
+                                    net.neoforged.neoforge.transfer.item.WorldlyContainerWrapper;
             layout =
                     knownContainer || buffers.contains(key.pos)
                             ? 0
                             : layouts.computeIfAbsent(handler, k -> layouts.size() + 1);
             int[] sided =
-                    handler instanceof net.neoforged.neoforge.items.wrapper.SidedInvWrapper
+                    handler instanceof net.neoforged.neoforge.transfer.item.WorldlyContainerWrapper
                                     && owner instanceof WorldlyContainer wc
                                     && key.face != null
                             ? wc.getSlotsForFace(key.face)
@@ -252,8 +256,8 @@ final class SnapshotNetwork extends CableNetwork {
                 physical[i] = sided != null && sided.length == n ? sided[i] : i;
                 Object v = type.copy(type.getStackInSlot(handler, i));
                 long cap =
-                        handler instanceof IEnergyStorage energy
-                                ? energy.getMaxEnergyStored()
+                        handler instanceof EnergyHandler energy
+                                ? energy.getCapacityAsLong()
                                 : type.getMaxStackSizeForSlot(handler, i);
                 long storage = layout == 0 ? key.pos : 0;
                 if (n == 54
@@ -299,7 +303,7 @@ final class SnapshotNetwork extends CableNetwork {
                 boolean plain =
                         owner instanceof net.minecraft.world.Container
                                 && layout == 0
-                                && h instanceof IItemHandler;
+                                && h instanceof ResourceHandler;
                 Map<Object, Boolean> takeRules = new LinkedHashMap<>();
                 sidedExtraction.add(takeRules);
                 if (plain && owner instanceof WorldlyContainer wc && key.face != null) {
@@ -327,10 +331,9 @@ final class SnapshotNetwork extends CableNetwork {
                 for (Object v : variants) {
                     long max = capacity(c, v);
                     boolean valid = type.canInsert(h, i);
-                    if (h instanceof IItemHandler item) valid &= item.isItemValid(i, (ItemStack) v);
-                    else if (h instanceof IFluidHandler fluid)
-                        valid &= fluid.isFluidValid(i, (FluidStack) v);
-                    else if (!(h instanceof IEnergyStorage))
+                    if (h instanceof ResourceHandler handler)
+                        valid &= handler.isValid(i, resource(v));
+                    else if (!(h instanceof EnergyHandler))
                         valid &= ChemicalSnapshot.valid(h, i, v);
                     long limit = 0;
                     if (valid && max > 0) {
@@ -428,93 +431,122 @@ final class SnapshotNetwork extends CableNetwork {
         }
     }
 
-    private record Items(Bank b) implements IItemHandler {
-        public int getSlots() {
-            return b.slots.length;
+    private record TraceSnapshot(int moveCount, Set<Port> full, Port extracted) {}
+
+    private final SnapshotJournal<TraceSnapshot> traceJournal =
+            new SnapshotJournal<>() {
+                protected TraceSnapshot createSnapshot() {
+                    return new TraceSnapshot(moves.size(), Set.copyOf(full), extracted);
+                }
+
+                protected void revertToSnapshot(TraceSnapshot snapshot) {
+                    moves.subList(snapshot.moveCount, moves.size()).clear();
+                    full.clear();
+                    full.addAll(snapshot.full);
+                    extracted = snapshot.extracted;
+                }
+            };
+
+    private static Resource resource(Object stack) {
+        if (stack instanceof ItemStack item) return ItemResource.of(item);
+        if (stack instanceof FluidStack fluid) return FluidResource.of(fluid);
+        throw new IllegalArgumentException("未知资源栈 " + stack.getClass().getName());
+    }
+
+    private static Object stack(Resource resource, int amount) {
+        if (resource instanceof ItemResource item) return item.toStack(amount);
+        if (resource instanceof FluidResource fluid) return fluid.toStack(amount);
+        throw new IllegalArgumentException("未知资源 " + resource.getClass().getName());
+    }
+
+    /**
+     * Resource values stay private and are replaced on transfer, so snapshots retain old values.
+     */
+    private abstract class BankJournal extends SnapshotJournal<Object[]> {
+        final Bank b;
+
+        BankJournal(Bank b) {
+            this.b = b;
         }
 
-        public int getSlotLimit(int i) {
-            return (int) Math.min(Integer.MAX_VALUE, b.slots[i].capacity);
+        protected Object[] createSnapshot() {
+            return Arrays.stream(b.slots).map(c -> c.value).toArray();
         }
 
-        public ItemStack getStackInSlot(int i) {
-            return ((ItemStack) b.slots[i].value).copy();
+        protected void revertToSnapshot(Object[] snapshot) {
+            for (int i = 0; i < snapshot.length; i++) b.slots[i].value = snapshot[i];
         }
 
-        public boolean isItemValid(int i, ItemStack s) {
-            return b.limit(i, s) != 0;
-        }
-
-        public ItemStack insertItem(int i, ItemStack s, boolean sim) {
-            return (ItemStack) b.put(i, s, sim);
-        }
-
-        public ItemStack extractItem(int i, int n, boolean sim) {
-            return (ItemStack) b.take(i, n, sim);
+        void changing(TransactionContext transaction) {
+            updateSnapshots(transaction);
+            traceJournal.updateSnapshots(transaction);
         }
     }
 
-    private record Energy(Bank b) implements IEnergyStorage {
-        public int getEnergyStored() {
-            return (int) b.slots[0].value;
+    private final class Resources extends BankJournal implements ResourceHandler<Resource> {
+        Resources(Bank b) {
+            super(b);
         }
 
-        public int getMaxEnergyStored() {
-            return (int) b.slots[0].capacity;
-        }
-
-        public boolean canReceive() {
-            return b.limit(0, 1) != 0;
-        }
-
-        public boolean canExtract() {
-            return b.extract[0] != 0;
-        }
-
-        public int receiveEnergy(int n, boolean sim) {
-            return n - (int) b.put(0, n, sim);
-        }
-
-        public int extractEnergy(int n, boolean sim) {
-            return (int) b.take(0, n, sim);
-        }
-    }
-
-    private record Fluids(Bank b) implements IFluidHandler {
-        public int getTanks() {
+        public int size() {
             return b.slots.length;
         }
 
-        public FluidStack getFluidInTank(int i) {
-            return ((FluidStack) b.slots[i].value).copy();
+        public Resource getResource(int index) {
+            return resource(b.slots[index].value);
         }
 
-        public int getTankCapacity(int i) {
-            return (int) b.slots[i].capacity;
+        public long getAmountAsLong(int index) {
+            return b.amount(b.slots[index].value);
         }
 
-        public boolean isFluidValid(int i, FluidStack v) {
-            return b.limit(i, v) != 0;
+        public long getCapacityAsLong(int index, Resource value) {
+            return value.isEmpty()
+                    ? b.slots[index].capacity
+                    : b.capacity(b.slots[index], stack(value, 1));
         }
 
-        public int fill(FluidStack v, FluidAction a) {
-            var left = v;
-            for (int i = 0; i < getTanks() && !left.isEmpty(); i++)
-                left = (FluidStack) b.put(i, left, a.simulate());
-            return v.getAmount() - left.getAmount();
+        public boolean isValid(int index, Resource value) {
+            return !value.isEmpty() && b.limit(index, stack(value, 1)) != 0;
         }
 
-        public FluidStack drain(int n, FluidAction a) {
-            for (int i = 0; i < getTanks(); i++)
-                if (!getFluidInTank(i).isEmpty()) return (FluidStack) b.take(i, n, a.simulate());
-            return FluidStack.EMPTY;
+        public int insert(int index, Resource value, int amount, TransactionContext transaction) {
+            TransferPreconditions.checkNonEmptyNonNegative(value, amount);
+            changing(transaction);
+            return amount - (int) b.amount(b.put(index, stack(value, amount), false));
         }
 
-        public FluidStack drain(FluidStack v, FluidAction a) {
-            for (int i = 0; i < getTanks(); i++)
-                if (b.same(v, b.slots[i].value))
-                    return (FluidStack) b.take(i, v.getAmount(), a.simulate());
-            return FluidStack.EMPTY;
+        public int extract(int index, Resource value, int amount, TransactionContext transaction) {
+            TransferPreconditions.checkNonEmptyNonNegative(value, amount);
+            if (!b.same(b.slots[index].value, stack(value, 1))) return 0;
+            changing(transaction);
+            return (int) b.amount(b.take(index, amount, false));
+        }
+    }
+
+    private final class Energy extends BankJournal implements EnergyHandler {
+        Energy(Bank b) {
+            super(b);
+        }
+
+        public long getAmountAsLong() {
+            return b.amount(b.slots[0].value);
+        }
+
+        public long getCapacityAsLong() {
+            return b.slots[0].capacity;
+        }
+
+        public int insert(int amount, TransactionContext transaction) {
+            TransferPreconditions.checkNonNegative(amount);
+            changing(transaction);
+            return amount - (int) b.put(0, amount, false);
+        }
+
+        public int extract(int amount, TransactionContext transaction) {
+            TransferPreconditions.checkNonNegative(amount);
+            changing(transaction);
+            return (int) b.take(0, amount, false);
         }
     }
 }

@@ -9,15 +9,15 @@ import mezz.jei.api.registration.IGuiHandlerRegistration;
 
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
 @JeiPlugin
 public final class WorldViewJei implements IModPlugin {
     @Override
-    public ResourceLocation getPluginUid() {
-        return ResourceLocation.fromNamespaceAndPath("sfmwv", "filters");
+    public Identifier getPluginUid() {
+        return Identifier.fromNamespaceAndPath("sfmwv", "filters");
     }
 
     private record Panel(
@@ -35,7 +35,7 @@ public final class WorldViewJei implements IModPlugin {
         reg.addGuiScreenHandler(
                 FilterScreen.class,
                 s ->
-                        s.width <= 0 || s.height <= 0
+                        s.width <= 0 || s.height <= 0 || !s.showsPanel()
                                 ? null
                                 : new Panel(
                                         FilterScreen.class,

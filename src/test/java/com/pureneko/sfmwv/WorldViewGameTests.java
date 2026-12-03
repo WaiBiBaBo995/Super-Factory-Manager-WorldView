@@ -10,20 +10,100 @@ import ca.teamdman.sfm.common.registry.registration.SFMItems;
 import ca.teamdman.sfml.program_builder.ProgramBuilder;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.gametest.*;
 
 import java.util.*;
 
-@GameTestHolder("sfmwv")
-@PrefixGameTestTemplate(false)
+@net.neoforged.fml.common.EventBusSubscriber(modid = "sfmwv")
 public final class WorldViewGameTests {
-    @GameTest(templateNamespace = "sfmwv", template = "empty")
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void functions(net.neoforged.neoforge.registries.RegisterEvent event) {
+        event.register(
+                net.minecraft.core.registries.Registries.TEST_FUNCTION,
+                registry -> {
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "overlappinglabelsandbothdirections"),
+                            WorldViewGameTests::overlappingLabelsAndBothDirections);
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "groupedtriggers"),
+                            WorldViewGameTests::groupedTriggers);
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "simulateinventoryandflow"),
+                            WorldViewGameTests::simulateInventoryAndFlow);
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "simulateresourcebuffers"),
+                            WorldViewGameTests::simulateResourceBuffers);
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "transferwithbothfacefilters"),
+                            WorldViewGameTests::transferWithBothFaceFilters);
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "importandpreserve"),
+                            WorldViewGameTests::importAndPreserve);
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "independentfaces"),
+                            WorldViewGameTests::independentFaces);
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "layersandintervals"),
+                            WorldViewGameTests::layersAndIntervals);
+                    registry.register(
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "coordinategroups"),
+                            WorldViewGameTests::coordinateGroups);
+                });
+    }
+
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void instances(net.neoforged.neoforge.event.RegisterGameTestsEvent event) {
+        var env =
+                event.registerEnvironment(
+                        net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                "sfmwv", "empty_environment"));
+        for (String name :
+                java.util.List.of(
+                        "overlappinglabelsandbothdirections",
+                        "groupedtriggers",
+                        "simulateinventoryandflow",
+                        "simulateresourcebuffers",
+                        "transferwithbothfacefilters",
+                        "importandpreserve",
+                        "independentfaces",
+                        "layersandintervals",
+                        "coordinategroups")) {
+            var id = net.minecraft.resources.Identifier.fromNamespaceAndPath("sfmwv", name);
+            var data =
+                    new net.minecraft.gametest.framework.TestData<>(
+                            env,
+                            net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                                    "sfmwv", "empty"),
+                            100,
+                            0,
+                            true);
+            event.registerTest(
+                    id,
+                    new net.minecraft.gametest.framework.FunctionGameTestInstance(
+                            net.minecraft.resources.ResourceKey.create(
+                                    net.minecraft.core.registries.Registries.TEST_FUNCTION, id),
+                            data));
+        }
+    }
+
+    private static net.minecraft.world.level.block.entity.BlockEntity blockEntity(
+            GameTestHelper test, BlockPos pos) {
+        return test.getLevel().getBlockEntity(test.absolutePos(pos));
+    }
+
     public static void overlappingLabelsAndBothDirections(GameTestHelper test) {
         String source =
                 """
@@ -85,7 +165,6 @@ public final class WorldViewGameTests {
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "sfmwv", template = "empty")
     public static void groupedTriggers(GameTestHelper test) {
         String text =
                 "every redstone pulse do\n"
@@ -116,7 +195,6 @@ public final class WorldViewGameTests {
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "sfmwv", template = "empty")
     public static void simulateInventoryAndFlow(GameTestHelper test) {
         BlockPos controller = new BlockPos(1, 2, 1),
                 cable = controller.east(),
@@ -126,10 +204,10 @@ public final class WorldViewGameTests {
         test.setBlock(cable, SFMBlocks.CABLE.get());
         test.setBlock(a, Blocks.BARREL);
         test.setBlock(b, Blocks.BARREL);
-        var manager = (ManagerBlockEntity) test.getBlockEntity(controller);
+        var manager = (ManagerBlockEntity) blockEntity(test, controller);
         manager.setItem(0, new ItemStack(SFMItems.DISK.get()));
-        var from = (Container) test.getBlockEntity(a);
-        var to = (Container) test.getBlockEntity(b);
+        var from = (Container) blockEntity(test, a);
+        var to = (Container) blockEntity(test, b);
         from.setItem(0, new ItemStack(Items.IRON_INGOT, 7));
         var labels =
                 Map.of(
@@ -175,10 +253,10 @@ public final class WorldViewGameTests {
         aliases.put("alias", labels.get("src"));
         String shared =
                 "every redstone pulse do\n"
-                    + "input 1 iron_ingot from helper\n"
-                    + "input 1 iron_ingot from alias\n"
-                    + "output to dst\n"
-                    + "end";
+                        + "input 1 iron_ingot from helper\n"
+                        + "input 1 iron_ingot from alias\n"
+                        + "output to dst\n"
+                        + "end";
         for (boolean inventory : List.of(false, true)) {
             var batch =
                     new FactorySimulation(
@@ -268,7 +346,6 @@ public final class WorldViewGameTests {
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "sfmwv", template = "empty")
     public static void simulateResourceBuffers(GameTestHelper test) {
         BlockPos controller = new BlockPos(1, 2, 1),
                 cable = controller.east(),
@@ -276,7 +353,7 @@ public final class WorldViewGameTests {
                 b = cable.south();
         test.setBlock(controller, SFMBlocks.MANAGER.get());
         test.setBlock(cable, SFMBlocks.CABLE.get());
-        var manager = (ManagerBlockEntity) test.getBlockEntity(controller);
+        var manager = (ManagerBlockEntity) blockEntity(test, controller);
         manager.setItem(0, new ItemStack(SFMItems.DISK.get()));
         var labels =
                 Map.of(
@@ -292,10 +369,10 @@ public final class WorldViewGameTests {
             test.setBlock(a, SFMBlocks.BUFFER_BLOCK.get());
             test.setBlock(b, SFMBlocks.BUFFER_BLOCK.get());
             var from =
-                    ((ca.teamdman.sfm.common.blockentity.BufferBlockEntity) test.getBlockEntity(a))
+                    ((ca.teamdman.sfm.common.blockentity.BufferBlockEntity) blockEntity(test, a))
                             .getContents();
             var to =
-                    ((ca.teamdman.sfm.common.blockentity.BufferBlockEntity) test.getBlockEntity(b))
+                    ((ca.teamdman.sfm.common.blockentity.BufferBlockEntity) blockEntity(test, b))
                             .getContents();
             var scene = FactoryServer.scan(manager);
             ca.teamdman.sfm.common.resourcetype.ResourceType type =
@@ -342,14 +419,31 @@ public final class WorldViewGameTests {
 
     private static class ChemicalFixture {
         static Object sample() {
-            return new mekanism.api.chemical.ChemicalStack(
-                    mekanism.api.MekanismAPI.CHEMICAL_REGISTRY.get(
-                            net.minecraft.resources.ResourceLocation.parse("mekanism:oxygen")),
-                    800);
+            var type =
+                    ca.teamdman.sfm.common.registry.registration.SFMResourceTypes.registry()
+                            .stream()
+                            .filter(t -> t.displayAsCode().equals("sfm:chemical"))
+                            .findFirst()
+                            .orElseThrow();
+            var chemical =
+                    type.getItemFromRegistryKey(
+                            net.minecraft.resources.Identifier.parse("mekanism:oxygen"));
+            for (var constructor : type.getEmptyStack().getClass().getConstructors()) {
+                var params = constructor.getParameterTypes();
+                if (params.length == 2
+                        && params[0].isInstance(chemical)
+                        && params[1] == long.class) {
+                    try {
+                        return constructor.newInstance(chemical, 800L);
+                    } catch (ReflectiveOperationException e) {
+                        throw new AssertionError(e);
+                    }
+                }
+            }
+            throw new AssertionError("No chemical stack constructor");
         }
     }
 
-    @GameTest(templateNamespace = "sfmwv", template = "empty", timeoutTicks = 100)
     public static void transferWithBothFaceFilters(GameTestHelper test) {
         BlockPos controller = new BlockPos(1, 2, 1),
                 cable = controller.east(),
@@ -359,7 +453,7 @@ public final class WorldViewGameTests {
         test.setBlock(cable, SFMBlocks.CABLE.get());
         test.setBlock(source, Blocks.BARREL);
         test.setBlock(target, Blocks.BARREL);
-        var manager = (ManagerBlockEntity) test.getBlockEntity(controller);
+        var manager = (ManagerBlockEntity) blockEntity(test, controller);
         long a = test.absolutePos(source).asLong(), b = test.absolutePos(target).asLong();
         var scene = FactoryServer.scan(manager);
         check(
@@ -394,8 +488,8 @@ public final class WorldViewGameTests {
         design.labels.forEach(
                 (name, points) -> points.forEach(p -> labels.add(name, BlockPos.of(p))));
         labels.save(disk);
-        var input = (Container) test.getBlockEntity(source);
-        var output = (Container) test.getBlockEntity(target);
+        var input = (Container) blockEntity(test, source);
+        var output = (Container) blockEntity(test, target);
         input.setItem(0, new ItemStack(Items.IRON_INGOT, 4));
         input.setItem(1, new ItemStack(Items.GOLD_INGOT));
         input.setItem(2, new ItemStack(Items.DIRT));
@@ -410,7 +504,6 @@ public final class WorldViewGameTests {
                 });
     }
 
-    @GameTest(templateNamespace = "sfmwv", template = "empty")
     public static void importAndPreserve(GameTestHelper test) {
         String custom =
                 "every redstone pulse do\n"
@@ -444,7 +537,6 @@ public final class WorldViewGameTests {
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "sfmwv", template = "empty")
     public static void independentFaces(GameTestHelper test) {
         var editor = new ProgramEditor("", Map.of(), null);
         var d = editor.design;
@@ -486,7 +578,6 @@ public final class WorldViewGameTests {
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "sfmwv", template = "empty")
     public static void layersAndIntervals(GameTestHelper test) {
         var origin = new BlockPos(0, 70, 0);
         long a = origin.asLong(),
@@ -528,7 +619,6 @@ public final class WorldViewGameTests {
         test.succeed();
     }
 
-    @GameTest(templateNamespace = "sfmwv", template = "empty")
     public static void coordinateGroups(GameTestHelper test) {
         var editor = new ProgramEditor("", Map.of(), null);
         var d = editor.design;

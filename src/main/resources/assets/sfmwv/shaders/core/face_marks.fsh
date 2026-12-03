@@ -1,4 +1,4 @@
-#version 150
+#version 330
 in vec2 uv;
 in vec4 tint;
 out vec4 fragColor;

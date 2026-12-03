@@ -53,7 +53,8 @@ public final class FactoryServer {
         return new String(
                 disk.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
                         .copyTag()
-                        .getByteArray(KEY),
+                        .getByteArray(KEY)
+                        .orElse(new byte[0]),
                 StandardCharsets.UTF_8);
     }
 

@@ -9,12 +9,12 @@ description="Edit the cable network, label assignments, resource routes and filt
 [[dependencies.sfmwv]]
 modId="neoforge"
 type="required"
-versionRange="[21.1.248,21.2)"
+versionRange="[26.1.2.130,26.2)"
 side="BOTH"
 [[dependencies.sfmwv]]
 modId="minecraft"
 type="required"
-versionRange="[1.21.1,1.21.2)"
+versionRange="[26.1.2]"
 side="BOTH"
 [[dependencies.sfmwv]]
 modId="sfm"
@@ -25,5 +25,5 @@ side="BOTH"
 [[dependencies.sfmwv]]
 modId="jei"
 type="optional"
-versionRange="[19,20)"
+versionRange="[29,30)"
 side="CLIENT"

@@ -4,7 +4,7 @@ import static com.pureneko.sfmwv.client.EditorScreen.txt;
 
 import com.pureneko.sfmwv.*;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -113,10 +113,10 @@ public final class ReviewScreen extends EditorPanel {
     }
 
     @Override
-    public void render(GuiGraphics g, int x, int y, float dt) {
+    public void render(GuiGraphicsExtractor g, int x, int y, float dt) {
         UiTheme.manager(g, 0, 0, width, height);
         UiTheme.inset(g, 5, 44, width - 10, height - 74, 0xffeeeeee);
-        g.drawString(
+        g.text(
                 font,
                 getTitle().getString()
                         + " · "
@@ -129,7 +129,7 @@ public final class ReviewScreen extends EditorPanel {
                 UiTheme.TEXT,
                 false);
         for (int i = first; i < lines.size() && 46 + (i - first) * 11 < height - 32; i++)
-            g.drawString(font, lines.get(i), 8, 46 + (i - first) * 11, UiTheme.TEXT, false);
+            g.text(font, lines.get(i), 8, 46 + (i - first) * 11, UiTheme.TEXT, false);
         super.render(g, x, y, dt);
     }
 

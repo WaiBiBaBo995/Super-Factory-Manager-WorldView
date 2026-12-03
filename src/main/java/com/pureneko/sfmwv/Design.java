@@ -3,7 +3,7 @@ package com.pureneko.sfmwv;
 import com.google.gson.Gson;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 
@@ -195,7 +195,7 @@ public final class Design {
         return id != null
                 && id.length() <= 256
                 && id.indexOf(':') > 0
-                && ResourceLocation.tryParse(id) != null;
+                && Identifier.tryParse(id) != null;
     }
 
     public List<String> types() {

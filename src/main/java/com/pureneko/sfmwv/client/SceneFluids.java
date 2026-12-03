@@ -2,10 +2,11 @@ package com.pureneko.sfmwv.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.FluidRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -13,7 +14,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.RenderTypeHelper;
 
 import java.util.*;
 
@@ -47,16 +47,16 @@ final class SceneFluids implements BlockAndTintGetter {
         return level.getHeight();
     }
 
-    public int getMinBuildHeight() {
-        return level.getMinBuildHeight();
+    public int getMinY() {
+        return level.getMinY();
     }
 
     public int getBlockTint(BlockPos pos, ColorResolver resolver) {
         return level.getBlockTint(pos, resolver);
     }
 
-    public float getShade(Direction dir, boolean shade) {
-        return level.getShade(dir, shade);
+    public net.minecraft.world.level.CardinalLighting cardinalLighting() {
+        return level.cardinalLighting();
     }
 
     public LevelLightEngine getLightEngine() {
@@ -64,14 +64,16 @@ final class SceneFluids implements BlockAndTintGetter {
     }
 
     List<PreviewMesh.Quad> mesh(BlockPos pos, BlockState state) {
-        var dispatcher = Minecraft.getInstance().getBlockRenderer();
+        var dispatcher =
+                new FluidRenderer(
+                        Minecraft.getInstance().getModelManager().getFluidStateModelSet());
         var fluid = state.getFluidState();
         var rt =
-                RenderTypeHelper.getEntityRenderType(
-                        ItemBlockRenderTypes.getRenderLayer(fluid), false);
+                RenderTypes.entityTranslucentCullItemTarget(
+                        net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS);
         var origin = new Vec3(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15);
         var world = new PreviewMesh(rt, origin);
-        dispatcher.renderLiquid(pos, level, world, state, fluid);
+        dispatcher.tesselate(level, pos, layer -> world, state, fluid);
         // Add cut faces where a neighbouring cell is hidden by the scan boundary or Y selection.
         boolean cut = false;
         for (var dir : Direction.values()) {
@@ -83,7 +85,7 @@ final class SceneFluids implements BlockAndTintGetter {
         }
         if (!cut) return world.quads;
         var isolated = new PreviewMesh(rt, origin);
-        dispatcher.renderLiquid(pos, this, isolated, state, fluid);
+        dispatcher.tesselate(this, pos, layer -> isolated, state, fluid);
         var existing = EnumSet.noneOf(Direction.class);
         for (var q : world.quads) existing.add(side(q));
         boolean coveredAbove = fluid.getType().isSame(level.getFluidState(pos.above()).getType());

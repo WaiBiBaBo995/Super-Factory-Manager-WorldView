@@ -1,28 +1,18 @@
 package com.pureneko.sfmwv.client;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-
-import mekanism.common.tile.TileEntityBoundingBlock;
-
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 import java.util.*;
 
 /** The miner has one baked model. Its proxies return the entire translated outline. */
 final class MinerPreview {
-    private static final ResourceLocation MINER =
-            ResourceLocation.fromNamespaceAndPath("mekanism", "digital_miner");
+    private static final Identifier MINER =
+            Identifier.fromNamespaceAndPath("mekanism", "digital_miner");
 
     record Part(BlockPos master, List<PreviewMesh.Quad> quads) {}
 
@@ -36,28 +26,13 @@ final class MinerPreview {
         var key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         if (!key.getNamespace().equals("mekanism")) return;
         if (!key.equals(MINER)) {
-            if (!(level.getBlockEntity(pos) instanceof TileEntityBoundingBlock proxy)) return;
-            pos = proxy.getMainPos();
+            pos = master(level.getBlockEntity(pos));
             if (pos == null || !level.hasChunkAt(pos)) return;
             state = level.getBlockState(pos);
             if (!BuiltInRegistries.BLOCK.getKey(state.getBlock()).equals(MINER)) return;
         }
         if (!seen.add(pos)) return;
-        var dispatcher = Minecraft.getInstance().getBlockRenderer();
-        var raw = level.getModelDataManager().getAt(pos);
-        var data =
-                dispatcher
-                        .getBlockModel(state)
-                        .getModelData(level, pos, state, raw == null ? ModelData.EMPTY : raw);
-        var batches = new LinkedHashMap<RenderType, PreviewMesh>();
-        dispatcher.renderSingleBlock(
-                state,
-                new PoseStack(),
-                rt -> batches.computeIfAbsent(rt, k -> new PreviewMesh(k, Vec3.ZERO)),
-                LightTexture.FULL_BRIGHT,
-                OverlayTexture.NO_OVERLAY,
-                data,
-                null);
+        var quads = BlockGeometry.collect(level, pos, state);
         var shape = state.getShape(level, pos);
         if (shape.isEmpty()) return;
         var bounds = shape.bounds();
@@ -71,14 +46,20 @@ final class MinerPreview {
                         (int) Math.ceil(bounds.maxY) - 1,
                         (int) Math.ceil(bounds.maxZ) - 1)) {
             var at = pos.offset(cell);
-            if (!at.equals(pos)
-                    && (!(level.getBlockEntity(at) instanceof TileEntityBoundingBlock proxy)
-                            || !pos.equals(proxy.getMainPos()))) continue;
+            if (!at.equals(pos) && !pos.equals(master(level.getBlockEntity(at)))) continue;
             var out = new ArrayList<PreviewMesh.Quad>();
-            for (var batch : batches.values())
-                for (var quad : batch.quads) clipToCell(quad, cell, out);
+            for (var quad : quads) clipToCell(quad, cell, out);
             parts.put(at.asLong(), new Part(pos, out));
             models.putIfAbsent(at.asLong(), level.getBlockState(at));
+        }
+    }
+
+    private static BlockPos master(net.minecraft.world.level.block.entity.BlockEntity entity) {
+        if (entity == null || !entity.getClass().getName().startsWith("mekanism.")) return null;
+        try {
+            return (BlockPos) entity.getClass().getMethod("getMainPos").invoke(entity);
+        } catch (ReflectiveOperationException e) {
+            return null;
         }
     }
 

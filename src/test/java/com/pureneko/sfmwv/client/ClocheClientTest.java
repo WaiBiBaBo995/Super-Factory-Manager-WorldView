@@ -7,9 +7,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.*;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -17,7 +16,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 import java.util.*;
 
@@ -28,7 +26,7 @@ final class ClocheClientTest {
 
     static void place(ServerLevel level, ServerPlayer player, BlockPos pos) {
         var block =
-                BuiltInRegistries.BLOCK.get(ResourceLocation.parse("immersiveengineering:cloche"));
+                BuiltInRegistries.BLOCK.getValue(Identifier.parse("immersiveengineering:cloche"));
         var state = block.defaultBlockState();
         level.setBlockAndUpdate(pos, state);
         var context =
@@ -79,22 +77,14 @@ final class ClocheClientTest {
         for (int i = 0; i < 3; i++) {
             var pos = root.above(i);
             var state = mc.level.getBlockState(pos);
-            var model = mc.getBlockRenderer().getBlockModel(state);
-            var data = model.getModelData(mc.level, pos, state, ModelData.EMPTY);
-            var random = RandomSource.create(42);
-            int quads = 0;
-            for (var layer : model.getRenderTypes(state, random, data)) {
-                var part = model.getQuads(state, null, random, data, layer);
-                for (var quad : part) {
-                    var vertices = quad.getVertices();
-                    for (int v = 0; v < 4; v++) {
-                        float y = Float.intBitsToFloat(vertices[v * (vertices.length / 4) + 1]);
-                        if (y < -.01f || y > 1.01f)
-                            throw new AssertionError("unsplit cloche model at " + pos + " y=" + y);
-                    }
+            var geometry = BlockGeometry.collect(mc.level, pos, state);
+            int quads = geometry.size();
+            for (var quad : geometry)
+                for (var vertex : quad.vertices()) {
+                    double y = vertex.point.y;
+                    if (y < -.01 || y > 1.01)
+                        throw new AssertionError("unsplit cloche model at " + pos + " y=" + y);
                 }
-                quads += part.size();
-            }
             if (quads == 0) throw new AssertionError("empty cloche section " + i);
         }
     }

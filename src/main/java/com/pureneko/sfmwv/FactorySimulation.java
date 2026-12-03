@@ -12,7 +12,7 @@ import ca.teamdman.sfm.common.resourcetype.ResourceType;
 import ca.teamdman.sfml.ast.*;
 
 import net.minecraft.core.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.fluids.FluidStack;
 
@@ -430,19 +430,17 @@ final class FactorySimulation {
                 });
     }
 
-    private boolean accept(Source source, ResourceLocation id) {
+    private boolean accept(Source source, Identifier id) {
         var type = source.type;
         var limits = source.limits;
         if (limits.exclusions().stream()
-                .anyMatch(r -> r.getResourceType() == type && r.matchesResourceLocation(id)))
+                .anyMatch(r -> r.getResourceType() == type && r.matchesIdentifier(id)))
             return false;
         for (var rule : limits.resourceLimitList()) {
             if (rule.limit().quantity().number().value() == 0
                     || rule.resourceIds().stream()
-                            .noneMatch(
-                                    r ->
-                                            r.getResourceType() == type
-                                                    && r.matchesResourceLocation(id))) continue;
+                            .noneMatch(r -> r.getResourceType() == type && r.matchesIdentifier(id)))
+                continue;
             if (rule.with().equals(With.ALWAYS_TRUE)) return true;
             Object v = type.getItemFromRegistryKey(id);
             Object sample;

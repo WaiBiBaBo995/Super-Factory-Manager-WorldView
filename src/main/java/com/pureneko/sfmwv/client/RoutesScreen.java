@@ -4,7 +4,7 @@ import static com.pureneko.sfmwv.client.EditorScreen.txt;
 
 import com.pureneko.sfmwv.Design.*;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 
@@ -249,9 +249,9 @@ final class RoutesScreen extends EditorPanel {
     }
 
     @Override
-    public void render(GuiGraphics g, int x, int y, float dt) {
+    public void render(GuiGraphicsExtractor g, int x, int y, float dt) {
         UiTheme.manager(g, 0, 0, width, height);
-        g.drawString(
+        g.text(
                 font,
                 groups().isEmpty()
                         ? "添加触发块来配置线路"
@@ -263,7 +263,7 @@ final class RoutesScreen extends EditorPanel {
         String warning = error;
         if (!groups().isEmpty() && !current().pulse && current().ticks < minimum())
             warning = "此触发块最短间隔为 " + minimum() + " tick";
-        g.drawString(font, warning, 7, height - 16, UiTheme.ERROR, false);
+        g.text(font, warning, 7, height - 16, UiTheme.ERROR, false);
         super.render(g, x, y, dt);
     }
 
@@ -302,7 +302,7 @@ final class RoutesScreen extends EditorPanel {
         @Override
         protected void init() {
             if (RoutesScreen.this.width != width || RoutesScreen.this.height != height)
-                RoutesScreen.this.resize(minecraft, width, height);
+                RoutesScreen.this.resize(width, height);
             rows.clear();
             var anchor = selectors[kind];
             panelWidth = Math.min(width - 10, Math.max(160, anchor.getWidth()));
@@ -416,16 +416,14 @@ final class RoutesScreen extends EditorPanel {
         }
 
         @Override
-        public void render(GuiGraphics g, int x, int y, float dt) {
+        public void render(GuiGraphicsExtractor g, int x, int y, float dt) {
             RoutesScreen.this.render(g, -10000, -10000, dt);
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 400);
+            g.nextStratum();
             UiTheme.manager(g, left, top, panelWidth, panelHeight);
             super.render(g, x, y, dt);
-            if (matches.isEmpty())
-                g.drawString(font, "无匹配项", left + 7, top + 28, UiTheme.MUTED, false);
+            if (matches.isEmpty()) g.text(font, "无匹配项", left + 7, top + 28, UiTheme.MUTED, false);
             if (cursor >= offset && cursor < offset + rows.size())
-                g.renderOutline(
+                g.outline(
                         left + 4,
                         top + 24 + ROW * (cursor - offset),
                         panelWidth - 10,
@@ -450,11 +448,11 @@ final class RoutesScreen extends EditorPanel {
                     lines.add(txt(display(index)));
                     if (kind == 2 && !display(index).equals(values.get(index)))
                         lines.add(txt(values.get(index)));
-                    g.renderComponentTooltip(font, lines, x, y);
+                    g.setComponentTooltipForNextFrame(font, lines, x, y);
                     break;
                 }
             }
-            g.pose().popPose();
+            g.nextStratum();
         }
 
         @Override
@@ -504,9 +502,9 @@ final class RoutesScreen extends EditorPanel {
         }
 
         @Override
-        public void render(GuiGraphics g, int x, int y, float dt) {
+        public void render(GuiGraphicsExtractor g, int x, int y, float dt) {
             UiTheme.manager(g, 0, 0, width, height);
-            g.drawString(font, "选择要遗忘的来源 · 留空表示全部", 6, 7, UiTheme.TEXT, false);
+            g.text(font, "选择要遗忘的来源 · 留空表示全部", 6, 7, UiTheme.TEXT, false);
             super.render(g, x, y, dt);
         }
 

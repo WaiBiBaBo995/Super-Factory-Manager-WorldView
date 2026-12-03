@@ -83,7 +83,8 @@ final class ChoiceClientTest {
 
     private static void query(String text) {
         search().setValue("");
-        for (char c : text.toCharArray()) screen().charTyped(c, 0);
+        for (char c : text.toCharArray())
+            screen().charTyped(new net.minecraft.client.input.CharacterEvent(c));
         require(search().getValue().equals(text), "search field did not receive keyboard input");
     }
 
@@ -93,6 +94,7 @@ final class ChoiceClientTest {
                 mc.gameDirectory,
                 "worldview-1.0.0-" + name + ".png",
                 mc.getMainRenderTarget(),
+                1,
                 msg -> {});
     }
 
@@ -248,6 +250,7 @@ final class ChoiceClientTest {
         }
         if (stage == 3) {
             var filter = (FilterScreen) mc.screen;
+            if (!filter.showsPanel()) return false;
             capture("icon-type-filter");
             filter.addGhost(
                     new net.neoforged.neoforge.fluids.FluidStack(
@@ -332,7 +335,7 @@ final class ChoiceClientTest {
 
     private static void expire(boolean bulk) throws Exception {
         set(editor, "batch", bulk);
-        set(editor, "pressedAt", net.minecraft.Util.getMillis() - 500);
+        set(editor, "pressedAt", net.minecraft.util.Util.getMillis() - 500);
         editor.tick();
     }
 

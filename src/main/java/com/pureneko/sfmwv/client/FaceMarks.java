@@ -1,32 +1,38 @@
 package com.pureneko.sfmwv.client;
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.pipeline.*;
+import com.mojang.blaze3d.platform.CompareOp;
+import com.mojang.blaze3d.vertex.*;
 
-import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.*;
+import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 
-import java.io.IOException;
-
-@EventBusSubscriber(modid = "sfmwv", value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = "sfmwv", value = Dist.CLIENT)
 public final class FaceMarks {
-    private static ShaderInstance shader;
-
-    static ShaderInstance shader() {
-        return shader;
-    }
+    private static final RenderPipeline PIPELINE =
+            RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("sfmwv", "pipeline/face_marks"))
+                    .withVertexShader(Identifier.fromNamespaceAndPath("sfmwv", "core/face_marks"))
+                    .withFragmentShader(Identifier.fromNamespaceAndPath("sfmwv", "core/face_marks"))
+                    .withVertexFormat(
+                            DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS)
+                    .withCull(false)
+                    .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    .withDepthStencilState(
+                            new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false))
+                    .build();
+    static final RenderType TYPE =
+            RenderType.create(
+                    "sfmwv_face_marks", RenderSetup.builder(PIPELINE).createRenderSetup());
 
     @SubscribeEvent
-    public static void register(RegisterShadersEvent event) throws IOException {
-        event.registerShader(
-                new ShaderInstance(
-                        event.getResourceProvider(),
-                        ResourceLocation.fromNamespaceAndPath("sfmwv", "face_marks"),
-                        DefaultVertexFormat.POSITION_TEX_COLOR),
-                s -> shader = s);
+    public static void register(RegisterRenderPipelinesEvent event) {
+        event.registerPipeline(PIPELINE);
     }
 
     static int glyph(String type) {

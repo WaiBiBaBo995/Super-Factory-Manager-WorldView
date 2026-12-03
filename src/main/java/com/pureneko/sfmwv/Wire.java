@@ -5,7 +5,7 @@ import com.pureneko.sfmwv.client.ClientBridge;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -21,8 +21,8 @@ public final class Wire {
 
     public record Frame(String action, UUID transfer, int index, int count, byte[] bytes)
             implements CustomPacketPayload {
-        static final Type<Frame> TYPE =
-                new Type<>(ResourceLocation.fromNamespaceAndPath("sfmwv", "editor"));
+        public static final Type<Frame> TYPE =
+                new Type<>(Identifier.fromNamespaceAndPath("sfmwv", "editor"));
         static final StreamCodec<RegistryFriendlyByteBuf, Frame> CODEC =
                 StreamCodec.of(
                         (b, p) -> {
@@ -80,6 +80,12 @@ public final class Wire {
                         });
     }
 
+    public static void handleClient(Frame frame) {
+        if (!Set.of("scene", "saved", "error", "frame").contains(frame.action)) return;
+        String json = receive(CLIENT, frame);
+        if (json != null) ClientBridge.receive(frame.action, json);
+    }
+
     private static synchronized String receive(Object key, Frame p) {
         if (p.count < 1 || p.count > (MAX + PART - 1) / PART || p.index < 0 || p.index >= p.count)
             return null;
@@ -119,7 +125,7 @@ public final class Wire {
     }
 
     public static void request(String action, String json) {
-        send(action, json, PacketDistributor::sendToServer);
+        send(action, json, ClientBridge::send);
     }
 
     static void reply(ServerPlayer player, String action, String json) {

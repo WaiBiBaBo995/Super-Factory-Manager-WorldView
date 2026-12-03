@@ -1,11 +1,11 @@
 package com.pureneko.sfmwv.client;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 final class DisplayNames {
     static String type(String id) {
-        var key = ResourceLocation.parse(id);
+        var key = Identifier.parse(id);
         return Component.translatableWithFallback(
                         "sfmwv.type." + key.toLanguageKey(), key.getPath().replace('_', ' '))
                 .getString();

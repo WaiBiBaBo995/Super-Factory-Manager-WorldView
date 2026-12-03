@@ -5,7 +5,7 @@ import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.runtime.IJeiRuntime;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.*;
 import net.neoforged.fml.ModList;
 
@@ -16,8 +16,8 @@ public final class FilterJeiTest implements IModPlugin {
     private static IJeiRuntime runtime;
 
     @Override
-    public ResourceLocation getPluginUid() {
-        return ResourceLocation.fromNamespaceAndPath("sfmwv", "test");
+    public Identifier getPluginUid() {
+        return Identifier.fromNamespaceAndPath("sfmwv", "test");
     }
 
     @Override
@@ -25,37 +25,52 @@ public final class FilterJeiTest implements IModPlugin {
         runtime = r;
     }
 
-    static void exercise(EditorScreen editor, FilterScreen item, long tank) {
-        drop(item, new ItemStack(Items.COPPER_INGOT));
+    private static int phase;
+    private static FilterScreen resourceScreen;
+
+    static boolean exercise(EditorScreen editor, FilterScreen item, long tank) {
         var mc = Minecraft.getInstance();
         List<String> types = editor.scene.blocks().get(tank).types().get("top");
-        var fluid = new FilterScreen(editor, tank, "top", types, "sfm:fluid");
-        mc.setScreen(fluid);
-        int x = fluid.left() + (fluid.panelWidth() - 162) / 2 + 21,
-                y = fluid.top() + fluid.panelHeight() - 72;
-        fluid.mouseClicked(x, y, 0);
-        if (!editor.design
-                .get(editor.currentLabel(), tank, "top", "sfm:fluid")
-                .input()
-                .ids()
-                .contains("minecraft:water")) throw new AssertionError("water bucket contents");
-        drop(
-                fluid,
-                new net.neoforged.neoforge.fluids.FluidStack(
-                        net.minecraft.world.level.material.Fluids.LAVA, 1000));
-        if (!editor.design
-                .get(editor.currentLabel(), tank, "top", "sfm:fluid")
-                .input()
-                .ids()
-                .contains("minecraft:lava")) throw new AssertionError("JEI lava");
-        if (ModList.get().isLoaded("mekanism")) {
-            var chemical = new FilterScreen(editor, tank, "top", types, "sfm:chemical");
-            mc.setScreen(chemical);
-            if (!types.contains("sfm:chemical"))
-                throw new AssertionError("SFM chemical capability");
+        if (phase == 0) {
+            drop(item, new ItemStack(Items.COPPER_INGOT));
+            resourceScreen = new FilterScreen(editor, tank, "top", types, "sfm:fluid");
+            mc.setScreen(resourceScreen);
+            phase = 1;
+            return false;
+        }
+        if (!resourceScreen.showsPanel()) return false;
+        if (phase == 1) {
+            int x = resourceScreen.left() + (resourceScreen.panelWidth() - 162) / 2 + 21;
+            int y = resourceScreen.top() + resourceScreen.panelHeight() - 72;
+            resourceScreen.mouseClicked(x, y, 0);
+            if (!editor.design
+                    .get(editor.currentLabel(), tank, "top", "sfm:fluid")
+                    .input()
+                    .ids()
+                    .contains("minecraft:water")) throw new AssertionError("water bucket contents");
+            drop(
+                    resourceScreen,
+                    new net.neoforged.neoforge.fluids.FluidStack(
+                            net.minecraft.world.level.material.Fluids.LAVA, 1000));
+            if (!editor.design
+                    .get(editor.currentLabel(), tank, "top", "sfm:fluid")
+                    .input()
+                    .ids()
+                    .contains("minecraft:lava")) throw new AssertionError("JEI lava");
+            if (ModList.get().isLoaded("mekanism")) {
+                if (!types.contains("sfm:chemical"))
+                    throw new AssertionError("SFM chemical capability");
+                resourceScreen = new FilterScreen(editor, tank, "top", types, "sfm:chemical");
+                mc.setScreen(resourceScreen);
+                phase = 2;
+                return false;
+            }
+            phase = 3;
+        }
+        if (phase == 2) {
             boolean found = false;
             for (var kind : runtime.getIngredientManager().getRegisteredIngredientTypes())
-                if (dropExample(chemical, kind)) {
+                if (dropExample(resourceScreen, kind)) {
                     found = true;
                     break;
                 }
@@ -65,7 +80,9 @@ public final class FilterJeiTest implements IModPlugin {
                             .input()
                             .ids()
                             .isEmpty()) throw new AssertionError("Mekanism ghost");
+            phase = 3;
         }
+        return true;
     }
 
     private static <T> boolean dropExample(FilterScreen screen, IIngredientType<T> kind) {

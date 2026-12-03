@@ -1,9 +1,9 @@
-#version 150
+#version 330
+#moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:projection.glsl>
 in vec3 Position;
 in vec2 UV0;
 in vec4 Color;
-uniform mat4 ModelViewMat;
-uniform mat4 ProjMat;
 out vec2 uv;
 out vec4 tint;
 void main() {

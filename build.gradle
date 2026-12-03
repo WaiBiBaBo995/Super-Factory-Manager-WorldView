@@ -1,12 +1,12 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.148'
+    id 'net.neoforged.moddev' version '2.0.149'
 }
 
 group = 'com.pureneko.sfmwv'
 version = '1.0.0'
-base { archivesName = 'sfmwv-1.21.1-neoforge' }
-java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+base { archivesName = 'sfmwv-26.1.2-neoforge' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 repositories {
     mavenCentral()
@@ -20,7 +20,7 @@ repositories {
     }
 }
 neoForge {
-    version = '21.1.248'
+    version = '26.1.2.130'
     runs {
         client {
             client()
@@ -32,6 +32,7 @@ neoForge {
         server { server(); gameDirectory = file('run-server'); programArgument '--nogui' }
         gameTestServer {
             type = 'gameTestServer'
+            programArguments.addAll('--tests', 'sfmwv:*')
             gameDirectory = file('build/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'sfmwv'
         }
@@ -44,16 +45,25 @@ neoForge {
     }
 }
 dependencies {
+    if (!providers.gradleProperty('withoutJei').isPresent()) runtimeOnly 'maven.modrinth:mezzconfig:DbkwO49N'
     compileOnly 'org.antlr:antlr4-runtime:4.13.1'
     if (providers.gradleProperty('offlineModJars').isPresent()) {
         implementation files('.local/sfm.jar')
-        compileOnly files('.local/jei.jar', '.local/mekanism.jar')
+        compileOnly files('.local/jei.jar')
         if (!providers.gradleProperty('withoutJei').isPresent()) runtimeOnly files('.local/jei.jar')
     } else {
-        implementation 'maven.modrinth:super-factory-manager:HWz24fIm'
-        compileOnly 'maven.modrinth:mekanism:5KzzycBT'
-        compileOnly 'mezz.jei:jei-1.21.1-neoforge:19.21.2.313'
-        if (!providers.gradleProperty('withoutJei').isPresent()) runtimeOnly 'mezz.jei:jei-1.21.1-neoforge:19.21.2.313'
+        implementation 'maven.modrinth:super-factory-manager:tAxE7U7F'
+        
+        compileOnly 'maven.modrinth:jei:dptdI3yM'
+        if (!providers.gradleProperty('withoutJei').isPresent()) runtimeOnly 'maven.modrinth:jei:dptdI3yM'
     }
 }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// GameTests and client checks execute inside Minecraft through the configured runs.
+tasks.named('test', Test).configure { failOnNoDiscoveredTests = false }
+
+// The asset downloader's Java 21 bytecode also runs on the game's Java 25 toolchain.
+tasks.named('downloadAssets').configure {
+    javaExecutable = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }.map { it.executablePath.asFile.absolutePath }
+}

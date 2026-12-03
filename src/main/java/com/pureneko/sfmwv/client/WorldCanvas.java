@@ -1,23 +1,19 @@
 package com.pureneko.sfmwv.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import com.pureneko.sfmwv.Design;
 import com.pureneko.sfmwv.FactoryServer;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 import java.util.*;
 
@@ -58,8 +54,8 @@ final class WorldCanvas {
         return positions.stream().map(p -> BlockPos.of(p).getY()).distinct().sorted().toList();
     }
 
-    private static final ResourceLocation CLOCHE =
-            ResourceLocation.fromNamespaceAndPath("immersiveengineering", "cloche");
+    private static final Identifier CLOCHE =
+            Identifier.fromNamespaceAndPath("immersiveengineering", "cloche");
 
     private static boolean cloche(BlockState state) {
         return CLOCHE.equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()));
@@ -222,7 +218,7 @@ final class WorldCanvas {
         return new Point(local.x + x, local.y + y, local.z);
     }
 
-    void clip(GuiGraphics g) {
+    void clip(GuiGraphicsExtractor g) {
         g.enableScissor(x, y, x + w, y + h);
     }
 
@@ -440,8 +436,149 @@ final class WorldCanvas {
             }
     }
 
+    private final Map<Long, List<PreviewMesh.Quad>> geometry = new HashMap<>();
+
+    record DrawPart(
+            long target,
+            BlockPos pos,
+            List<PreviewMesh.Quad> quads,
+            net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState entity) {}
+
+    record Frame(
+            int w,
+            int h,
+            double scale,
+            double depthScale,
+            double panX,
+            double panY,
+            double yaw,
+            double pitch,
+            double originX,
+            double originY,
+            double originZ,
+            Long focus,
+            double extent,
+            List<DrawPart> parts,
+            List<Face> faces,
+            List<Glyph> glyphs,
+            BitSet visible,
+            Set<Long> selected,
+            Set<Long> preview,
+            Hit hovered) {
+        void draw(
+                com.mojang.blaze3d.vertex.PoseStack pose,
+                net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers) {
+            var mc = Minecraft.getInstance();
+            mc.gameRenderer
+                    .getLighting()
+                    .setupFor(com.mojang.blaze3d.platform.Lighting.Entry.ITEMS_FLAT);
+            pose.pushPose();
+            double guiScale = pose.last().pose().m00();
+            pose.translate(panX, panY, -100 / guiScale);
+            pose.scale((float) scale, (float) -scale, (float) (-depthScale / guiScale));
+            pose.mulPose(Axis.XP.rotation((float) pitch));
+            pose.mulPose(Axis.YP.rotation((float) -yaw));
+            for (var part : parts) {
+                pose.pushPose();
+                if (focus != null && part.target == focus) {
+                    // Move toward the viewer along the camera axis, matching the picking depth.
+                    var matrix = pose.last().pose();
+                    matrix.m32(matrix.m32() + (float) (extent * 6 * depthScale));
+                }
+                pose.translate(
+                        part.pos.getX() - originX,
+                        part.pos.getY() - originY,
+                        part.pos.getZ() - originZ);
+                int tint = focus != null && part.target != focus ? 0xff666666 : -1;
+                for (var quad : part.quads) quad.draw(pose.last(), buffers, tint);
+                if (part.entity != null)
+                    mc.getBlockEntityRenderDispatcher()
+                            .submit(
+                                    part.entity,
+                                    pose,
+                                    mc.gameRenderer
+                                            .getFeatureRenderDispatcher()
+                                            .getSubmitNodeStorage(),
+                                    new net.minecraft.client.renderer.state.level
+                                            .CameraRenderState());
+                pose.popPose();
+            }
+            mc.gameRenderer.getFeatureRenderDispatcher().renderAllFeatures();
+            buffers.endBatch();
+            pose.popPose();
+            var mesh = buffers.getBuffer(FaceMarks.TYPE);
+            var matrix = pose.last().pose();
+            for (var face : faces) {
+                if (!visible.get(face.id)) continue;
+                int tint =
+                        preview.contains(face.hit.pos)
+                                ? 0x748fe8af
+                                : face.hit.equals(hovered)
+                                        ? 0x68fff0b4
+                                        : selected.contains(face.hit.pos) ? 0x334f9cd9 : 0;
+                if (tint != 0) quad(mesh, matrix, face, 0, 0, 1, 1, 0, tint);
+            }
+            for (var glyph : glyphs) {
+                int tint =
+                        switch (glyph.mark.setting.flow()) {
+                            case BOTH -> 0xff953cd0;
+                            case INPUT -> 0xffd6323d;
+                            default -> 0xff2469d2;
+                        };
+                quad(
+                        mesh,
+                        matrix,
+                        glyph.face,
+                        glyph.u,
+                        glyph.v,
+                        glyph.u + glyph.size,
+                        glyph.v + glyph.size,
+                        FaceMarks.glyph(glyph.mark.type),
+                        tint);
+            }
+        }
+
+        private void quad(
+                com.mojang.blaze3d.vertex.VertexConsumer mesh,
+                org.joml.Matrix4f matrix,
+                Face f,
+                double left,
+                double top,
+                double right,
+                double bottom,
+                int glyph,
+                int color) {
+            vertex(mesh, matrix, f, left, top, 0, 0, glyph, color);
+            vertex(mesh, matrix, f, right, top, 1, 0, glyph, color);
+            vertex(mesh, matrix, f, right, bottom, 1, 1, glyph, color);
+            vertex(mesh, matrix, f, left, bottom, 0, 1, glyph, color);
+        }
+
+        private void vertex(
+                com.mojang.blaze3d.vertex.VertexConsumer mesh,
+                org.joml.Matrix4f matrix,
+                Face f,
+                double u,
+                double v,
+                float textureU,
+                float textureV,
+                int glyph,
+                int color) {
+            Point a = f.origin, b = f.right, c = f.down, d = f.opposite;
+            double uv = u * v;
+            double px = a.x + (b.x - a.x) * u + (c.x - a.x) * v + (d.x + a.x - b.x - c.x) * uv;
+            double py = a.y + (b.y - a.y) * u + (c.y - a.y) * v + (d.y + a.y - b.y - c.y) * uv;
+            double pz = a.z + (b.z - a.z) * u + (c.z - a.z) * v + (d.z + a.z - b.z - c.z) * uv;
+            if (focus != null && f.hit.pos == focus) pz += extent * 6;
+            float z = (float) (100 + pz * depthScale + (glyph == 0 ? .02 : .04));
+            mesh.addVertex(matrix, (float) (px - w * .5), (float) (py - h * .5), -z / matrix.m00())
+                    .setUv(glyph * 2 + textureU, textureV)
+                    .setColor(color);
+        }
+    }
+
     void draw(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             Set<Long> selected,
             Set<Long> preview,
             Hit hovered,
@@ -449,96 +586,62 @@ final class WorldCanvas {
             String label,
             boolean showAll) {
         rebuild();
-        g.enableScissor(x, y, x + w, y + h);
-        g.fill(x, y, x + w, y + h, 0xff20282f);
-        g.flush();
-        var pose = g.pose();
-        var mc = Minecraft.getInstance();
         updateMarkers(design, label, showAll);
         layoutGlyphs();
-        for (int pass = 0; pass < (focus == null ? 1 : 2); pass++) {
-            boolean foreground = pass == 1;
-            if (foreground) {
-                g.fill(x, y, x + w, y + h, 250, 0xab20282f);
-                g.flush();
-                RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        var mc = Minecraft.getInstance();
+        var parts = new ArrayList<DrawPart>();
+        for (long id : positions) {
+            var pos = BlockPos.of(id);
+            if (layer != null && pos.getY() != layer) continue;
+            var quads = new ArrayList<PreviewMesh.Quad>();
+            var miner = minerParts.get(id);
+            var at = miner == null ? pos : miner.master();
+            if (miner != null) quads.addAll(miner.quads());
+            else
+                quads.addAll(
+                        geometry.computeIfAbsent(
+                                id, k -> BlockGeometry.collect(mc.level, pos, models.get(id))));
+            if (!models.get(id).getFluidState().isEmpty()) quads.addAll(fluidMesh(pos));
+            var be = mc.level.getBlockEntity(pos);
+            net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState entity = null;
+            var state = models.get(id);
+            boolean dummy =
+                    cloche(state)
+                            && state.getBlock().getStateDefinition().getProperty("multiblockslave")
+                                    instanceof BooleanProperty slave
+                            && state.getValue(slave);
+            if (be != null && !dummy) {
+                entity =
+                        mc.getBlockEntityRenderDispatcher()
+                                .tryExtractRenderState(be, 0, null, null);
+                if (entity != null) entity.lightCoords = 15728880;
             }
-            pose.pushPose();
-            pose.translate(x + w * .5 + panX, y + h * .5 + panY, 100);
-            pose.scale((float) scale, (float) -scale, (float) Math.min(scale, 120 / extent));
-            pose.mulPose(Axis.XP.rotation((float) pitch));
-            pose.mulPose(Axis.YP.rotation((float) -yaw));
-            RenderSystem.enableDepthTest();
-            // GUI Y points down. Mirroring Y also reverses the model winding.
-            RenderSystem.disableCull();
-            for (long id : positions) {
-                if (focus != null && (id == focus) != foreground) continue;
-                var pos = BlockPos.of(id);
-                if (layer != null && pos.getY() != layer) continue;
-                pose.pushPose();
-                pose.translate(pos.getX() - originX, pos.getY() - originY, pos.getZ() - originZ);
-                var state = models.get(id);
-                var part = minerParts.get(id);
-                if (part != null) {
-                    var offset = part.master().subtract(pos);
-                    pose.pushPose();
-                    pose.translate(offset.getX(), offset.getY(), offset.getZ());
-                    for (var q : part.quads()) q.draw(pose.last(), g.bufferSource());
-                    pose.popPose();
-                } else {
-                    var data = mc.level.getModelDataManager().getAt(pos);
-                    var entity = state.hasBlockEntity() ? mc.level.getBlockEntity(pos) : null;
-                    var modelData = data == null ? ModelData.EMPTY : data;
-                    if (state.getRenderShape() == net.minecraft.world.level.block.RenderShape.MODEL
-                            && mc.level.getBlockState(pos).is(state.getBlock()))
-                        modelData =
-                                mc.getBlockRenderer()
-                                        .getBlockModel(state)
-                                        .getModelData(mc.level, pos, state, modelData);
-                    var renderer =
-                            entity != null
-                                            && entity.getBlockState().is(state.getBlock())
-                                            && !(cloche(state)
-                                                    && state.getBlock()
-                                                                    .getStateDefinition()
-                                                                    .getProperty("multiblockslave")
-                                                            instanceof BooleanProperty slave
-                                                    && state.getValue(slave))
-                                    ? mc.getBlockEntityRenderDispatcher().getRenderer(entity)
-                                    : null;
-                    if (renderer == null
-                            || state.getRenderShape()
-                                    != net.minecraft.world.level.block.RenderShape
-                                            .ENTITYBLOCK_ANIMATED) {
-                        mc.getBlockRenderer()
-                                .renderSingleBlock(
-                                        state,
-                                        pose,
-                                        g.bufferSource(),
-                                        LightTexture.FULL_BRIGHT,
-                                        OverlayTexture.NO_OVERLAY,
-                                        modelData,
-                                        null);
-                    }
-                    if (renderer != null)
-                        renderer.render(
-                                entity,
-                                0,
-                                pose,
-                                g.bufferSource(),
-                                LightTexture.FULL_BRIGHT,
-                                OverlayTexture.NO_OVERLAY);
-                }
-                if (!state.getFluidState().isEmpty())
-                    for (var q : fluidMesh(pos)) q.draw(pose.last(), g.bufferSource());
-                pose.popPose();
-            }
-            g.flush();
-            pose.popPose();
-            RenderSystem.enableCull();
-            drawMarks(g, selected, preview, hovered, foreground);
+            parts.add(new DrawPart(id, at, List.copyOf(quads), entity));
         }
-        g.disableScissor();
+        var frame =
+                new Frame(
+                        w,
+                        h,
+                        scale,
+                        Math.min(scale, 120 / extent),
+                        panX,
+                        panY,
+                        yaw,
+                        pitch,
+                        originX,
+                        originY,
+                        originZ,
+                        focus,
+                        extent,
+                        List.copyOf(parts),
+                        List.copyOf(faces),
+                        List.copyOf(glyphs),
+                        (BitSet) visibleFaces.clone(),
+                        Set.copyOf(selected),
+                        Set.copyOf(preview),
+                        hovered);
+        g.submitPictureInPictureRenderState(
+                new WorldPreviewRenderer.State(x, y, x + w, y + h, frame));
     }
 
     private final Map<Hit, List<Mark>> markers = new HashMap<>();
@@ -631,102 +734,5 @@ final class WorldCanvas {
                     && v <= glyph.v + glyph.size) return glyph.mark;
         }
         return null;
-    }
-
-    private void drawMarks(
-            GuiGraphics g, Set<Long> selected, Set<Long> preview, Hit hovered, boolean foreground) {
-        var shader = FaceMarks.shader();
-        if (shader == null) return;
-        var mesh =
-                com.mojang.blaze3d.vertex.Tesselator.getInstance()
-                        .begin(
-                                com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS,
-                                com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR);
-        var matrix = g.pose().last().pose();
-        for (Face f : faces) {
-            if (!visibleFaces.get(f.id) || focus != null && (f.hit.pos == focus) != foreground)
-                continue;
-            int tint =
-                    preview.contains(f.hit.pos)
-                            ? 0x748fe8af
-                            : f.hit.equals(hovered)
-                                    ? 0x68fff0b4
-                                    : selected.contains(f.hit.pos) ? 0x334f9cd9 : 0;
-            if (tint != 0) quad(mesh, matrix, f, 0, 0, 1, 1, 0, tint);
-        }
-        for (Glyph glyph : glyphs) {
-            Face f = glyph.face;
-            if (focus != null && (f.hit.pos == focus) != foreground) continue;
-            int color =
-                    switch (glyph.mark.setting.flow()) {
-                        case BOTH -> 0xff953cd0;
-                        case INPUT -> 0xffd6323d;
-                        default -> 0xff2469d2;
-                    };
-            quad(
-                    mesh,
-                    matrix,
-                    f,
-                    glyph.u,
-                    glyph.v,
-                    glyph.u + glyph.size,
-                    glyph.v + glyph.size,
-                    FaceMarks.glyph(glyph.mark.type),
-                    color);
-        }
-        var batch = mesh.build();
-        if (batch == null) return;
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.disableCull();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(() -> shader);
-        try {
-            com.mojang.blaze3d.vertex.BufferUploader.drawWithShader(batch);
-        } finally {
-            RenderSystem.depthMask(true);
-            RenderSystem.enableCull();
-            RenderSystem.disableBlend();
-            RenderSystem.disableDepthTest();
-        }
-    }
-
-    private void quad(
-            com.mojang.blaze3d.vertex.BufferBuilder mesh,
-            org.joml.Matrix4f matrix,
-            Face f,
-            double left,
-            double top,
-            double right,
-            double bottom,
-            int glyph,
-            int color) {
-        vertex(mesh, matrix, f, left, top, 0, 0, glyph, color);
-        vertex(mesh, matrix, f, right, top, 1, 0, glyph, color);
-        vertex(mesh, matrix, f, right, bottom, 1, 1, glyph, color);
-        vertex(mesh, matrix, f, left, bottom, 0, 1, glyph, color);
-    }
-
-    private void vertex(
-            com.mojang.blaze3d.vertex.BufferBuilder mesh,
-            org.joml.Matrix4f matrix,
-            Face f,
-            double u,
-            double v,
-            float textureU,
-            float textureV,
-            int glyph,
-            int color) {
-        Point a = f.origin, b = f.right, c = f.down;
-        Point d = f.opposite;
-        double uv = u * v;
-        double px = a.x + (b.x - a.x) * u + (c.x - a.x) * v + (d.x + a.x - b.x - c.x) * uv;
-        double py = a.y + (b.y - a.y) * u + (c.y - a.y) * v + (d.y + a.y - b.y - c.y) * uv;
-        double pz = a.z + (b.z - a.z) * u + (c.z - a.z) * v + (d.z + a.z - b.z - c.z) * uv;
-        float z = (float) (100 + pz * Math.min(scale, 120 / extent) + (glyph == 0 ? .02 : .04));
-        mesh.addVertex(matrix, (float) (x + px), (float) (y + py), z)
-                .setUv(glyph * 2 + textureU, textureV)
-                .setColor(color);
     }
 }

@@ -38,6 +38,8 @@ public final class EditorClientTest {
     private static ItemStack diskFixture;
     private static FilterScreen itemFilter;
     private static int visualStage, visualAge;
+    private static boolean gpuCapture;
+    private static volatile Map<String, Boolean> gpuMarks;
     private static double panX, panY;
     private static com.pureneko.sfmwv.Design.Setting originalFace;
     private static int filterStep, animationAge;
@@ -70,10 +72,9 @@ public final class EditorClientTest {
                             new LevelSettings(
                                     "WorldView QA",
                                     GameType.CREATIVE,
-                                    false,
-                                    Difficulty.PEACEFUL,
+                                    new LevelSettings.DifficultySettings(
+                                            Difficulty.PEACEFUL, false, false),
                                     true,
-                                    new GameRules(),
                                     WorldDataConfiguration.DEFAULT);
                     mc.createWorldOpenFlows()
                             .createFreshLevel(
@@ -81,8 +82,8 @@ public final class EditorClientTest {
                                     settings,
                                     new WorldOptions(7, false, false),
                                     r ->
-                                            r.registryOrThrow(Registries.WORLD_PRESET)
-                                                    .getHolderOrThrow(WorldPresets.FLAT)
+                                            r.lookupOrThrow(Registries.WORLD_PRESET)
+                                                    .getOrThrow(WorldPresets.FLAT)
                                                     .value()
                                                     .createWorldDimensions(),
                                     mc.screen);
@@ -97,7 +98,7 @@ public final class EditorClientTest {
                     server.execute(
                             () -> {
                                 var player = server.getPlayerList().getPlayers().getFirst();
-                                var level = player.serverLevel();
+                                var level = player.level();
                                 level.setBlockAndUpdate(
                                         MANAGER.below(), Blocks.STONE.defaultBlockState());
                                 level.setBlockAndUpdate(
@@ -166,7 +167,7 @@ public final class EditorClientTest {
                                                                     .getBlockEntity(MANAGER))
                                                     .setItem(0, stack));
                         } else {
-                            opener.onPress();
+                            opener.onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0));
                             advance();
                         }
                     }
@@ -247,7 +248,7 @@ public final class EditorClientTest {
                     advance();
                 }
                 case 4 -> {
-                    if (!(mc.screen instanceof FilterScreen f)) return;
+                    if (!(mc.screen instanceof FilterScreen f) || !f.showsPanel()) return;
                     if (filterStep > 0) {
                         if (age < 4) return;
                         if (filterStep == 1) {
@@ -255,6 +256,7 @@ public final class EditorClientTest {
                                     mc.gameDirectory,
                                     "worldview-resource-filter.png",
                                     mc.getMainRenderTarget(),
+                                    1,
                                     msg -> {});
                             mc.setScreen(itemFilter);
                             filterStep++;
@@ -265,25 +267,29 @@ public final class EditorClientTest {
                                 mc.gameDirectory,
                                 "worldview-item-filter.png",
                                 mc.getMainRenderTarget(),
+                                1,
                                 msg -> {});
                         f.onClose();
                         chooseLabel("标记");
-                        mc.getToasts().clear();
-                        org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), 12, 12);
+                        mc.getToastManager().clear();
+                        org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().handle(), 12, 12);
                         advance();
                         return;
                     }
-                    itemFilter = f;
-                    int x = f.left() + (f.panelWidth() - 162) / 2 + 5,
-                            y = f.top() + f.panelHeight() - 77 + 5;
-                    f.mouseClicked(x, y, 0);
-                    if (editor.design.sides("原料", A.asLong()).values().stream()
-                            .flatMap(m -> m.values().stream())
-                            .noneMatch(v -> v.input().ids().contains("minecraft:iron_ingot")))
-                        throw new AssertionError(
-                                "inventory ghost filter did not reach the selected face");
-                    if (net.neoforged.fml.ModList.get().isLoaded("jei"))
-                        FilterJeiTest.exercise(editor, f, MANAGER.east(2).asLong());
+                    if (itemFilter == null) {
+                        itemFilter = f;
+                        int x = f.left() + (f.panelWidth() - 162) / 2 + 5,
+                                y = f.top() + f.panelHeight() - 77 + 5;
+                        f.mouseClicked(x, y, 0);
+                        if (editor.design.sides("原料", A.asLong()).values().stream()
+                                .flatMap(m -> m.values().stream())
+                                .noneMatch(v -> v.input().ids().contains("minecraft:iron_ingot")))
+                            throw new AssertionError(
+                                    "inventory ghost filter did not reach the selected face");
+                    }
+                    if (net.neoforged.fml.ModList.get().isLoaded("jei")
+                            && !FilterJeiTest.exercise(
+                                    editor, itemFilter, MANAGER.east(2).asLong())) return;
                     filterStep = net.neoforged.fml.ModList.get().isLoaded("jei") ? 1 : 2;
                     age = 0;
                 }
@@ -293,6 +299,7 @@ public final class EditorClientTest {
                             mc.gameDirectory,
                             "worldview-1.1.0.png",
                             mc.getMainRenderTarget(),
+                            1,
                             c -> {});
                     button(editor, "保存预览");
                     advance();
@@ -399,6 +406,7 @@ public final class EditorClientTest {
                             mc.gameDirectory,
                             "worldview-1.3.0-simulation.png",
                             mc.getMainRenderTarget(),
+                            1,
                             msg -> {});
                     button(editor, "▶");
                     button(editor, "停止");
@@ -425,6 +433,7 @@ public final class EditorClientTest {
                                 mc.gameDirectory,
                                 "worldview-1.4.0-cloche.png",
                                 mc.getMainRenderTarget(),
+                                1,
                                 msg -> {});
                     surfaces = SurfaceClientTest.show(mc, editor);
                     advance();
@@ -435,6 +444,7 @@ public final class EditorClientTest {
                             mc.gameDirectory,
                             "worldview-1.4.1-surfaces.png",
                             mc.getMainRenderTarget(),
+                            1,
                             msg -> {});
                     surfaces.layer(76);
                     advance();
@@ -446,9 +456,10 @@ public final class EditorClientTest {
                                 mc.gameDirectory,
                                 "worldview-1.4.1-miner-layer.png",
                                 mc.getMainRenderTarget(),
+                                1,
                                 msg -> {});
                     mc.setScreen(editor);
-                    org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), 12, 12);
+                    org.lwjgl.glfw.GLFW.glfwSetCursorPos(mc.getWindow().handle(), 12, 12);
                     advance();
                 }
                 case 15 -> {
@@ -459,7 +470,7 @@ public final class EditorClientTest {
                         if (child instanceof Button b
                                 && b.active
                                 && b.getMessage().getString().startsWith("1.")) {
-                            b.onPress();
+                            b.onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0));
                             break;
                         }
                     advance();
@@ -544,6 +555,7 @@ public final class EditorClientTest {
                 mc.gameDirectory,
                 "worldview-1.5.1-" + name + ".png",
                 mc.getMainRenderTarget(),
+                1,
                 msg -> {});
     }
 
@@ -581,7 +593,7 @@ public final class EditorClientTest {
         ctrl.setBoolean(s, true);
         var timer = EditorScreen.class.getDeclaredField("pressedAt");
         timer.setAccessible(true);
-        timer.setLong(s, net.minecraft.Util.getMillis() - 500);
+        timer.setLong(s, net.minecraft.util.Util.getMillis() - 500);
         s.tick();
         var bulk = (FilterScreen) Minecraft.getInstance().screen;
         bulk.mouseReleased(pt[0], pt[1], 1);
@@ -625,6 +637,7 @@ public final class EditorClientTest {
                     Minecraft.getInstance().gameDirectory,
                     "worldview-1.3.0-focus.png",
                     Minecraft.getInstance().getMainRenderTarget(),
+                    1,
                     msg -> {});
             int[] blank = {7, 50};
             click(s, blank, 0);
@@ -667,10 +680,60 @@ public final class EditorClientTest {
                     if (icon != null) picked.add(icon.label());
                 }
 
+        if (gpuMarks == null) {
+            if (!gpuCapture) {
+                gpuCapture = true;
+                record Sample(String label, int x, int y) {}
+                var samples = new ArrayList<Sample>();
+                for (int y = 48; y < s.height - 36; y++)
+                    for (int x = 5; x < s.width - 72; x++) {
+                        var face = canvas.hit(x, y);
+                        if (!hit.equals(face)) continue;
+                        var icon = canvas.iconAt(face, x, y);
+                        if (icon != null) samples.add(new Sample(icon.label(), x, y));
+                    }
+                var mc = Minecraft.getInstance();
+                Screenshot.takeScreenshot(
+                        mc.getMainRenderTarget(),
+                        image -> {
+                            try {
+                                var total = new HashMap<String, Integer>();
+                                var blue = new HashMap<String, Integer>();
+                                for (var sample : samples) {
+                                    total.merge(sample.label, 1, Integer::sum);
+                                    int px = (int) ((sample.x + .5) * image.getWidth() / s.width);
+                                    int py = (int) ((sample.y + .5) * image.getHeight() / s.height);
+                                    int color = image.getPixel(px, py);
+                                    int r = (color >> 16) & 255,
+                                            g = (color >> 8) & 255,
+                                            b = color & 255;
+                                    if (b > 100 && b > r * 1.4 && b > g * 1.2)
+                                        blue.merge(sample.label, 1, Integer::sum);
+                                }
+                                var results = new HashMap<String, Boolean>();
+                                total.forEach(
+                                        (name, count) ->
+                                                results.put(
+                                                        name,
+                                                        blue.getOrDefault(name, 0)
+                                                                >= Math.max(3, count * .15)));
+                                gpuMarks = results;
+                            } finally {
+                                image.close();
+                            }
+                        });
+            }
+            return false;
+        }
+        if (!gpuMarks.keySet().equals(Set.of("原料", "标记")) || gpuMarks.containsValue(false))
+            throw new AssertionError(
+                    "rendered icons must match their picking targets: " + gpuMarks);
+
         Screenshot.grab(
                 Minecraft.getInstance().gameDirectory,
                 "worldview-1.3.0-labels.png",
                 Minecraft.getInstance().getMainRenderTarget(),
+                1,
                 msg -> {});
         if (!picked.equals(Set.of("原料", "标记")))
             throw new AssertionError("individual icon picking " + picked);
@@ -705,7 +768,7 @@ public final class EditorClientTest {
     private static void chooseLabel(String name) {
         for (var w : editor.children())
             if (w instanceof Button b && b.getMessage().getString().equals(name)) {
-                if (b.active) b.onPress();
+                if (b.active) b.onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0));
                 return;
             }
         throw new AssertionError(name);
@@ -714,7 +777,7 @@ public final class EditorClientTest {
     private static void button(Screen s, String text) {
         for (var w : s.children())
             if (w instanceof Button b && b.active && b.getMessage().getString().equals(text)) {
-                b.onPress();
+                b.onPress(new net.minecraft.client.input.KeyEvent(257, 0, 0));
                 return;
             }
         throw new AssertionError("missing button: " + text);
@@ -734,7 +797,12 @@ public final class EditorClientTest {
     }
 
     private static void click(Screen s, int[] pt, int button) {
-        s.mouseClicked(pt[0], pt[1], button);
-        s.mouseReleased(pt[0], pt[1], button);
+        s.mouseClicked(
+                new net.minecraft.client.input.MouseButtonEvent(
+                        pt[0], pt[1], new net.minecraft.client.input.MouseButtonInfo(button, 0)),
+                false);
+        s.mouseReleased(
+                new net.minecraft.client.input.MouseButtonEvent(
+                        pt[0], pt[1], new net.minecraft.client.input.MouseButtonInfo(button, 0)));
     }
 }

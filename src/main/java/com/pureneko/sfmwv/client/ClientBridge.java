@@ -19,6 +19,12 @@ public final class ClientBridge {
             new java.lang.ref.WeakReference<>(null);
 
     @SubscribeEvent
+    public static void clientPayloads(
+            net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent event) {
+        event.register(Wire.Frame.TYPE, (frame, ctx) -> Wire.handleClient(frame));
+    }
+
+    @SubscribeEvent
     public static void syncDisk(ScreenEvent.Render.Pre event) {
         Button button = worldButton.get();
         if (button != null && event.getScreen() instanceof ManagerScreen manager) {
@@ -50,6 +56,14 @@ public final class ClientBridge {
         event.addListener(button);
     }
 
+    public static void send(Wire.Frame frame) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection != null)
+            connection.send(
+                    new net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket(
+                            frame));
+    }
+
     public static void receive(String action, String json) {
         var mc = Minecraft.getInstance();
         if (action.equals("scene") && mc.screen instanceof ManagerScreen manager) {
@@ -61,13 +75,13 @@ public final class ClientBridge {
         } else if (action.equals("error")) {
             if (mc.screen instanceof ReviewScreen review) review.failed(json);
             else if (mc.player != null)
-                mc.player.displayClientMessage(Component.literal(json), false);
+                mc.gui.getChat().addClientSystemMessage(Component.literal(json));
         } else if (action.equals("saved")
                 && mc.screen instanceof ReviewScreen review
                 && review.editor.scene.token().equals(json)) {
             mc.setScreen(review.editor.parent);
             if (mc.player != null)
-                mc.player.displayClientMessage(Component.translatable("sfmwv.saved"), true);
+                mc.gui.setOverlayMessage(Component.translatable("sfmwv.saved"), false);
         }
     }
 }

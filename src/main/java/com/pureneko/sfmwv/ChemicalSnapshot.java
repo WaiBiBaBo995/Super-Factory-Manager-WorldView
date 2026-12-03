@@ -1,59 +1,81 @@
 package com.pureneko.sfmwv;
 
+import ca.teamdman.sfm.common.registry.registration.SFMResourceTypes;
+import ca.teamdman.sfm.common.resourcetype.ResourceType;
+
 import net.neoforged.fml.ModList;
 
-final class ChemicalSnapshot {
-    static boolean supportsIfLoaded(Object h) {
-        return ModList.get().isLoaded("mekanism") && Adapter.supports(h);
-    }
+import java.lang.reflect.*;
+import java.util.Set;
 
-    static Object handler(SnapshotNetwork.Bank bank) {
-        return new Adapter(bank);
+/** Optional chemical handlers are resolved from SFM's registered capability interface. */
+final class ChemicalSnapshot {
+    private static final Set<String> TYPES =
+            Set.of("sfm:chemical", "sfm:gas", "sfm:infusion", "sfm:pigment", "sfm:slurry");
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static boolean supportsIfLoaded(Object h) {
+        if (!ModList.get().isLoaded("mekanism")) return false;
+        for (ResourceType type : SFMResourceTypes.registry())
+            if (TYPES.contains(type.displayAsCode()) && type.matchesCapabilityHandler(h))
+                return true;
+        return false;
     }
 
     static boolean valid(Object h, int slot, Object value) {
-        return Adapter.valid(h, slot, value);
+        for (var method : h.getClass().getMethods()) {
+            if (method.getName().equals("isValid")
+                    && method.getParameterCount() == 2
+                    && method.getParameterTypes()[0] == int.class
+                    && method.getParameterTypes()[1].isInstance(value)) {
+                try {
+                    return (boolean) method.invoke(h, slot, value);
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalArgumentException("读取化学品过滤规则失败", e);
+                }
+            }
+        }
+        throw new IllegalArgumentException("此化学品接口没有逐槽过滤检查");
     }
 
-    private record Adapter(SnapshotNetwork.Bank b)
-            implements mekanism.api.chemical.IChemicalHandler {
-        static boolean supports(Object h) {
-            return h instanceof mekanism.api.chemical.IChemicalHandler;
-        }
+    static Object handler(SnapshotNetwork.Bank b) {
+        var api = b.type.capabilityKind().capabilityKind().typeClass();
+        return Proxy.newProxyInstance(
+                api.getClassLoader(),
+                new Class<?>[] {api},
+                (proxy, method, args) ->
+                        switch (method.getName()) {
+                            case "getChemicalTanks", "getTanks" -> b.slots.length;
+                            case "getChemicalInTank" -> b.type.copy(b.slots[(int) args[0]].value);
+                            case "getChemicalTankCapacity", "getTankCapacity" ->
+                                    b.slots[(int) args[0]].capacity;
+                            case "getEmptyStack" -> b.type.getEmptyStack();
+                            case "setChemicalInTank" ->
+                                    throw new UnsupportedOperationException("不支持直接替换化学储罐");
+                            case "isValid" -> b.limit((int) args[0], args[1]) != 0;
+                            case "insertChemical" ->
+                                    args.length == 3
+                                            ? b.put((int) args[0], args[1], simulate(args[2]))
+                                            : InvocationHandler.invokeDefault(proxy, method, args);
+                            case "extractChemical" ->
+                                    args.length == 3
+                                            ? b.take(
+                                                    (int) args[0],
+                                                    ((Number) args[1]).longValue(),
+                                                    simulate(args[2]))
+                                            : InvocationHandler.invokeDefault(proxy, method, args);
+                            case "equals" -> proxy == args[0];
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "toString" -> "WorldView chemical snapshot";
+                            default -> {
+                                if (method.isDefault())
+                                    yield InvocationHandler.invokeDefault(proxy, method, args);
+                                throw new UnsupportedOperationException(method.toString());
+                            }
+                        });
+    }
 
-        static boolean valid(Object h, int i, Object v) {
-            return ((mekanism.api.chemical.IChemicalHandler) h)
-                    .isValid(i, (mekanism.api.chemical.ChemicalStack) v);
-        }
-
-        public int getChemicalTanks() {
-            return b.slots.length;
-        }
-
-        public mekanism.api.chemical.ChemicalStack getChemicalInTank(int i) {
-            return ((mekanism.api.chemical.ChemicalStack) b.slots[i].value).copy();
-        }
-
-        public void setChemicalInTank(int i, mekanism.api.chemical.ChemicalStack s) {
-            throw new UnsupportedOperationException("不支持直接替换化学储罐");
-        }
-
-        public long getChemicalTankCapacity(int i) {
-            return b.slots[i].capacity;
-        }
-
-        public boolean isValid(int i, mekanism.api.chemical.ChemicalStack s) {
-            return b.limit(i, s) != 0;
-        }
-
-        public mekanism.api.chemical.ChemicalStack insertChemical(
-                int i, mekanism.api.chemical.ChemicalStack s, mekanism.api.Action a) {
-            return (mekanism.api.chemical.ChemicalStack) b.put(i, s, a.simulate());
-        }
-
-        public mekanism.api.chemical.ChemicalStack extractChemical(
-                int i, long n, mekanism.api.Action a) {
-            return (mekanism.api.chemical.ChemicalStack) b.take(i, n, a.simulate());
-        }
+    private static boolean simulate(Object action) throws ReflectiveOperationException {
+        return (boolean) action.getClass().getMethod("simulate").invoke(action);
     }
 }

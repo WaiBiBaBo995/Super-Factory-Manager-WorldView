@@ -3,12 +3,11 @@ package com.pureneko.sfmwv.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
-import net.minecraft.util.FastColor;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
@@ -28,18 +27,18 @@ final class PreviewMesh implements VertexConsumer {
         Vertex between(Vertex other, double fraction) {
             var out = new Vertex(point.lerp(other.point, fraction));
             out.normal = normal.lerp(other.normal, fraction);
-            out.color = FastColor.ARGB32.lerp((float) fraction, color, other.color);
+            out.color = ARGB.srgbLerp((float) fraction, color, other.color);
             out.u = (float) (u + (other.u - u) * fraction);
             out.v = (float) (v + (other.v - v) * fraction);
             return out;
         }
 
-        void emit(VertexConsumer sink, PoseStack.Pose pose) {
+        void emit(VertexConsumer sink, PoseStack.Pose pose, int tint) {
             sink.addVertex(pose, (float) point.x, (float) point.y, (float) point.z)
-                    .setColor(color)
+                    .setColor(ARGB.multiply(color, tint))
                     .setUv(u, v)
                     .setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(LightTexture.FULL_BRIGHT)
+                    .setLight(15728880)
                     .setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
         }
     }
@@ -51,15 +50,19 @@ final class PreviewMesh implements VertexConsumer {
 
         Direction winding() {
             var n = b.point.subtract(a.point).cross(c.point.subtract(a.point));
-            return Direction.getNearest(n.x, n.y, n.z);
+            return Direction.getApproximateNearest((float) n.x, (float) n.y, (float) n.z);
         }
 
         void draw(PoseStack.Pose pose, MultiBufferSource buffer) {
+            draw(pose, buffer, -1);
+        }
+
+        void draw(PoseStack.Pose pose, MultiBufferSource buffer, int tint) {
             var sink = buffer.getBuffer(layer);
-            a.emit(sink, pose);
-            b.emit(sink, pose);
-            c.emit(sink, pose);
-            d.emit(sink, pose);
+            a.emit(sink, pose, tint);
+            b.emit(sink, pose, tint);
+            c.emit(sink, pose, tint);
+            d.emit(sink, pose, tint);
         }
     }
 
@@ -85,8 +88,17 @@ final class PreviewMesh implements VertexConsumer {
         return this;
     }
 
+    public VertexConsumer setColor(int color) {
+        current.color = color;
+        return this;
+    }
+
+    public VertexConsumer setLineWidth(float width) {
+        return this;
+    }
+
     public VertexConsumer setColor(int r, int g, int b, int a) {
-        current.color = FastColor.ARGB32.color(a, r, g, b);
+        current.color = ARGB.color(a, r, g, b);
         return this;
     }
 

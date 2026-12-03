@@ -9,7 +9,7 @@ import com.pureneko.sfmwv.FactoryServer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.*;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.*;
@@ -32,7 +32,7 @@ final class SurfaceClientTest {
         if (!withMiner()) return;
         var state =
                 BuiltInRegistries.BLOCK
-                        .get(ResourceLocation.parse("mekanism:digital_miner"))
+                        .getValue(Identifier.parse("mekanism:digital_miner"))
                         .defaultBlockState();
         world.setBlockAndUpdate(MINER, state);
         state.getBlock().setPlacedBy(world, MINER, state, player, new ItemStack(state.getBlock()));
@@ -82,7 +82,7 @@ final class SurfaceClientTest {
                 throw new AssertionError("test must connect only to miner proxy: " + nodes);
             var fluid =
                     BuiltInRegistries.BLOCK
-                            .get(ResourceLocation.parse("mekanism:heavy_water"))
+                            .getValue(Identifier.parse("mekanism:heavy_water"))
                             .defaultBlockState();
             if (fluid.getFluidState().isEmpty()) throw new AssertionError("Mekanism fluid fixture");
             addFluid(mc, nodes, lava.west(2), fluid);
