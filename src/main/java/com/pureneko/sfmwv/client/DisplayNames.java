@@ -4,6 +4,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 final class DisplayNames {
+    static String ui(String key, Object... arguments) {
+        return Component.translatable("sfmwv." + key, arguments).getString();
+    }
+
     static String type(String id) {
         var key = new ResourceLocation(id);
         return Component.translatableWithFallback(

@@ -1,5 +1,7 @@
 package com.pureneko.sfmwv.client;
 
+import static com.pureneko.sfmwv.client.DisplayNames.ui;
+
 import static com.pureneko.sfmwv.client.EditorScreen.txt;
 
 import com.pureneko.sfmwv.Design.*;
@@ -21,7 +23,7 @@ final class RoutesScreen extends EditorPanel {
     private final Button[] selectors = new Button[3];
 
     RoutesScreen(EditorScreen editor) {
-        super(txt("资源线路"));
+        super(txt(ui("routes.title")));
         this.editor = editor;
     }
 
@@ -38,7 +40,7 @@ final class RoutesScreen extends EditorPanel {
     }
 
     private String name(int index) {
-        return names.isEmpty() ? "选择标签" : names.get(index);
+        return names.isEmpty() ? ui("routes.choose_label") : names.get(index);
     }
 
     private void refresh() {
@@ -66,28 +68,30 @@ final class RoutesScreen extends EditorPanel {
                 51,
                 22,
                 55,
-                "＋触发块",
+                ui("routes.add_trigger"),
                 () -> {
                     var t = new Trigger();
                     t.ticks = editor.scene.interval();
                     groups().add(t);
                     openGroup(groups().size() - 1);
                 });
-        button(width - 50, height - 20, 45, "返回", this::onClose);
+        button(width - 50, height - 20, 45, ui("common.back"), this::onClose);
         if (groups().isEmpty()) return;
         var t = current();
+        String triggerMode = ui(t.pulse ? "simulation.pulse" : "routes.timer");
+        int triggerWidth = Math.max(76, font.width(triggerMode) + 6);
         button(
                 109,
                 22,
-                68,
-                t.pulse ? "红石脉冲" : "定时触发",
+                triggerWidth,
+                triggerMode,
                 () -> {
                     t.pulse = !t.pulse;
                     error = "";
                     refresh();
                 });
         if (!t.pulse) {
-            interval = addRenderableWidget(new EditBox(font, 181, 22, 48, 16, txt("tick 间隔")));
+            interval = addRenderableWidget(new EditBox(font, 113 + triggerWidth, 22, 40, 16, txt(ui("routes.tick_interval"))));
             interval.setMaxLength(10);
             interval.setValue(Integer.toString(t.ticks));
             interval.setResponder(
@@ -98,7 +102,7 @@ final class RoutesScreen extends EditorPanel {
                             t.ticks = n;
                             error = "";
                         } catch (NumberFormatException e) {
-                            error = "请输入至少 " + minimum() + " 的整数 tick";
+                            error = ui("routes.interval_error", minimum());
                         }
                     });
         }
@@ -106,7 +110,7 @@ final class RoutesScreen extends EditorPanel {
                 width - 62,
                 22,
                 57,
-                "删除块",
+                ui("routes.remove_trigger"),
                 () -> {
                     for (var row : t.steps) dismiss(row);
                     groups().remove(group);
@@ -116,21 +120,21 @@ final class RoutesScreen extends EditorPanel {
         from = net.minecraft.util.Mth.clamp(from, 0, Math.max(0, names.size() - 1));
         to = net.minecraft.util.Mth.clamp(to, 0, Math.max(0, names.size() - 1));
         type = net.minecraft.util.Mth.clamp(type, 0, types.size() - 1);
-        selectors[0] = button(5, 44, col, "从 " + name(from) + " ▾", () -> openChoices(0));
-        selectors[1] = button(8 + col, 44, col, "到 " + name(to) + " ▾", () -> openChoices(1));
+        selectors[0] = button(5, 44, col, ui("routes.source", name(from)), () -> openChoices(0));
+        selectors[1] = button(8 + col, 44, col, ui("routes.target", name(to)), () -> openChoices(1));
         selectors[2] =
                 button(
                         11 + 2 * col,
                         44,
                         col,
-                        "类型 " + DisplayNames.type(types.get(type)) + " ▾",
+                        ui("routes.type", DisplayNames.type(types.get(type))),
                         () -> openChoices(2));
         selectors[0].active = selectors[1].active = !names.isEmpty();
         button(
                                 5,
                                 64,
                                 65,
-                                "＋线路",
+                                ui("routes.add_route"),
                                 () -> {
                                     var r =
                                             new Route(
@@ -154,11 +158,12 @@ final class RoutesScreen extends EditorPanel {
                     selectLast();
                 });
         boolean picked = selected >= 0 && selected < t.steps.size();
+        String forgetLabels = ui("routes.choose_forget_labels");
         button(
                                 151,
                                 64,
-                                76,
-                                "选择遗忘标签",
+                                Math.max(76, font.width(forgetLabels) + 6),
+                                forgetLabels,
                                 () ->
                                         minecraft.setScreen(
                                                 new ForgetLabels(t.steps.get(selected).forget())))
@@ -174,7 +179,7 @@ final class RoutesScreen extends EditorPanel {
                     r == null
                             ? "FORGET  "
                                     + (row.forget().isEmpty()
-                                            ? "全部来源"
+                                            ? ui("routes.all_sources")
                                             : String.join(", ", row.forget()))
                             : r.from() + " → " + r.to() + "  [" + DisplayNames.type(r.type()) + "]";
             var step =
@@ -190,15 +195,15 @@ final class RoutesScreen extends EditorPanel {
             if (i == selected) UiTheme.select(step);
         }
         int y = height - 41;
-        button(5, y, 40, "上移", () -> move(-1)).active = picked && selected > 0;
-        button(48, y, 40, "下移", () -> move(1)).active = picked && selected + 1 < t.steps.size();
-        button(91, y, 57, "上一块", () -> transfer(-1)).active = picked && group > 0;
-        button(151, y, 57, "下一块", () -> transfer(1)).active = picked && group + 1 < groups().size();
+        button(5, y, 40, ui("routes.up"), () -> move(-1)).active = picked && selected > 0;
+        button(48, y, 40, ui("routes.down"), () -> move(1)).active = picked && selected + 1 < t.steps.size();
+        button(91, y, 57, ui("routes.prev_trigger"), () -> transfer(-1)).active = picked && group > 0;
+        button(151, y, 57, ui("routes.next_trigger"), () -> transfer(1)).active = picked && group + 1 < groups().size();
         button(
                                 211,
                                 y,
                                 42,
-                                "移除",
+                                ui("common.remove"),
                                 () -> {
                                     dismiss(t.steps.remove(selected));
                                     selected = -1;
@@ -254,15 +259,15 @@ final class RoutesScreen extends EditorPanel {
         g.drawString(
                 font,
                 groups().isEmpty()
-                        ? "添加触发块来配置线路"
-                        : "配线 · 触发块 " + (group + 1) + " / " + groups().size(),
+                        ? ui("routes.empty")
+                        : ui("routes.group", group + 1, groups().size()),
                 7,
                 7,
                 UiTheme.TEXT,
                 false);
         String warning = error;
         if (!groups().isEmpty() && !current().pulse && current().ticks < minimum())
-            warning = "此触发块最短间隔为 " + minimum() + " tick";
+            warning = ui("routes.interval_minimum", minimum());
         g.drawString(font, warning, 7, height - 16, UiTheme.ERROR, false);
         super.render(g, x, y, dt);
     }
@@ -289,7 +294,7 @@ final class RoutesScreen extends EditorPanel {
         private int left, top, panelWidth, panelHeight, count, offset, cursor;
 
         Choices(int kind) {
-            super(txt(kind == 0 ? "选择来源标签" : kind == 1 ? "选择目标标签" : "选择资源类型"));
+            super(txt(kind == 0 ? ui("routes.choose_source") : ui(kind == 1 ? "routes.choose_target" : "routes.choose_type")));
             this.kind = kind;
             values = kind == 2 ? types : names;
             chosen = kind == 0 ? from : kind == 1 ? to : type;
@@ -319,9 +324,9 @@ final class RoutesScreen extends EditorPanel {
                             chosen - count / 2, 0, Math.max(0, matches.size() - count));
             search =
                     addRenderableWidget(
-                            new EditBox(font, left + 5, top + 5, panelWidth - 10, 16, txt("搜索")));
+                            new EditBox(font, left + 5, top + 5, panelWidth - 10, 16, txt(ui("routes.search"))));
             search.setMaxLength(256);
-            search.setHint(txt("搜索名称或 ID"));
+            search.setHint(txt(ui("routes.search_hint")));
             search.setResponder(
                     query -> {
                         String needle = query.toLowerCase(Locale.ROOT);
@@ -425,7 +430,7 @@ final class RoutesScreen extends EditorPanel {
             UiTheme.manager(g, left, top, panelWidth, panelHeight);
             super.render(g, x, y, dt);
             if (matches.isEmpty())
-                g.drawString(font, "无匹配项", left + 7, top + 28, UiTheme.MUTED, false);
+                g.drawString(font, ui("routes.no_matches"), left + 7, top + 28, UiTheme.MUTED, false);
             if (cursor >= offset && cursor < offset + rows.size())
                 g.renderOutline(
                         left + 4,
@@ -470,7 +475,7 @@ final class RoutesScreen extends EditorPanel {
         private int top;
 
         ForgetLabels(List<String> initial) {
-            super(txt("遗忘来源标签"));
+            super(txt(ui("routes.forget")));
             chosen = new LinkedHashSet<>(initial);
         }
 
@@ -498,7 +503,7 @@ final class RoutesScreen extends EditorPanel {
                             height - 22,
                             58,
                             18,
-                            txt("应用"),
+                            txt(ui("common.apply")),
                             b -> {
                                 current().steps.set(selected, Step.forget(List.copyOf(chosen)));
                                 onClose();
@@ -508,7 +513,7 @@ final class RoutesScreen extends EditorPanel {
         @Override
         public void render(GuiGraphics g, int x, int y, float dt) {
             UiTheme.manager(g, 0, 0, width, height);
-            g.drawString(font, "选择要遗忘的来源 · 留空表示全部", 6, 7, UiTheme.TEXT, false);
+            g.drawString(font, ui("routes.forget_hint"), 6, 7, UiTheme.TEXT, false);
             super.render(g, x, y, dt);
         }
 

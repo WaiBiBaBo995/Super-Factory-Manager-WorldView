@@ -258,7 +258,7 @@ public final class WorldViewGameTests {
         check(
                 full.error().isEmpty()
                         && full.lines().get(full.lines().size() - 1).moves().isEmpty()
-                        && full.lines().get(full.lines().size() - 1).note().contains("满"),
+                        && full.lines().get(full.lines().size() - 1).note().equals(SimulationFrame.Line.DESTINATION_FULL),
                 "full target " + full);
         test.succeed();
     }

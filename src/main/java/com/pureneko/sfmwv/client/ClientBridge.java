@@ -59,9 +59,9 @@ public final class ClientBridge {
         } else if (action.equals("frame") && mc.screen instanceof EditorScreen editor) {
             editor.receive(Design.JSON.fromJson(json, SimulationFrame.class));
         } else if (action.equals("error")) {
-            if (mc.screen instanceof ReviewScreen review) review.failed(json);
+            if (mc.screen instanceof ReviewScreen review) review.failed(EditorError.decode(json).getString());
             else if (mc.player != null)
-                mc.player.displayClientMessage(Component.literal(json), false);
+                mc.player.displayClientMessage(EditorError.decode(json), false);
         } else if (action.equals("saved")
                 && mc.screen instanceof ReviewScreen review
                 && review.editor.scene.token().equals(json)) {

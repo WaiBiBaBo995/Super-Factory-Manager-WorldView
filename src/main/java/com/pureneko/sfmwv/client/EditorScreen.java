@@ -1,5 +1,7 @@
 package com.pureneko.sfmwv.client;
 
+import static com.pureneko.sfmwv.client.DisplayNames.ui;
+
 import static com.pureneko.sfmwv.Design.*;
 
 import ca.teamdman.sfm.client.screen.ManagerScreen;
@@ -17,6 +19,7 @@ import net.minecraft.world.level.block.Block;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 final class EditorScreen extends EditorPanel {
     final ManagerScreen parent;
@@ -30,6 +33,7 @@ final class EditorScreen extends EditorPanel {
     private EditBox input;
     private String label, info = "";
     private boolean revealLabel, showAll;
+    private int sidebarWidth;
 
     String currentLabel() {
         return label;
@@ -56,7 +60,7 @@ final class EditorScreen extends EditorPanel {
         if (c.label != null && c.hit != null && scene.blocks().get(c.hit.pos()).editable()) {
             var members = design.labels.get(c.label);
             members.add(c.hit.pos());
-            info = c.label + " · " + members.size() + " 个方块";
+            info = ui("label.count", c.label, members.size());
         }
     }
 
@@ -98,11 +102,11 @@ final class EditorScreen extends EditorPanel {
         String draft = input == null ? "" : input.getValue();
         input =
                 addRenderableWidget(
-                        new EditBox(font, 8, 6, Math.min(160, width - 100), 17, txt("标签名")));
-        input.setHint(txt("工厂标签名称"));
+                        new EditBox(font, 8, 6, Math.min(160, width - 100), 17, txt(ui("label.name"))));
+        input.setHint(txt(ui("label.hint")));
         input.setMaxLength(120);
         input.setValue(draft);
-        button(input.getX() + input.getWidth() + 4, 5, 48, "＋ 标签", this::addLabel);
+        button(input.getX() + input.getWidth() + 4, 5, 48, ui("label.add"), this::addLabel);
         var names = new ArrayList<>(design.labels.keySet());
         var widths =
                 names.stream()
@@ -177,14 +181,22 @@ final class EditorScreen extends EditorPanel {
                     i < names.size();
         if (simulation != null)
             for (var child : children()) if (child instanceof AbstractWidget w) w.active = false;
-        button(width - 66, 52, 60, "全部层", () -> canvas.layer(null));
-        button(width - 66, 74, 28, "−", () -> stepLayer(-1));
-        button(width - 34, 74, 28, "＋", () -> stepLayer(1));
+        sidebarWidth = Stream.of("editor.all_layers", "editor.all_configs_active",
+                        "simulation.inventory", "simulation.flow", "simulation.pulse")
+                .mapToInt(key -> font.width(ui(key)) + 6)
+                .max()
+                .orElse(60);
+        sidebarWidth = Math.max(60, sidebarWidth);
+        int sidebar = width - sidebarWidth - 6;
+        button(sidebar, 52, sidebarWidth, ui("editor.all_layers"), () -> canvas.layer(null));
+        int halfSidebar = (sidebarWidth - 4) / 2;
+        button(sidebar, 74, halfSidebar, "−", () -> stepLayer(-1));
+        button(sidebar + halfSidebar + 4, 74, halfSidebar, "＋", () -> stepLayer(1));
         button(
                 7,
                 height - 23,
                 62,
-                "配线",
+                ui("editor.wiring"),
                 () -> {
                     design.autoPair(scene::intervalFor);
                     minecraft.setScreen(new RoutesScreen(this));
@@ -193,36 +205,38 @@ final class EditorScreen extends EditorPanel {
                 72,
                 height - 23,
                 62,
-                "磁盘代码",
+                ui("editor.disk_code"),
                 () -> minecraft.setScreen(new ReviewScreen(this, false)));
+        String savePreview = ui("editor.save_preview");
+        int saveWidth = Math.max(66, font.width(savePreview) + 6);
         button(
-                width - 73,
+                width - saveWidth - 7,
                 height - 23,
-                66,
-                "保存预览",
+                saveWidth,
+                savePreview,
                 () -> minecraft.setScreen(new ReviewScreen(this, true)));
         if (simulation != null)
             for (var child : children())
                 if (child instanceof AbstractWidget w && w.getY() == height - 23) w.active = false;
-        button(width - 66, 112, 60, "流向模拟", () -> startSimulation(false)).active =
+        button(sidebar, 112, sidebarWidth, ui("simulation.flow"), () -> startSimulation(false)).active =
                 simulation == null;
-        button(width - 66, 132, 60, "库存模拟", () -> startSimulation(true)).active =
+        button(sidebar, 132, sidebarWidth, ui("simulation.inventory"), () -> startSimulation(true)).active =
                 simulation == null;
         button(
-                        width - 66,
+                        sidebar,
                         152,
-                        60,
-                        showAll ? "全部配置 ✓" : "全部配置",
+                        sidebarWidth,
+                        ui(showAll ? "editor.all_configs_active" : "editor.all_configs"),
                         () -> {
                             showAll = !showAll;
                             rebuildWidgets();
                         })
-                .setTooltip(Tooltip.create(txt("显示所有标签的面配置")));
+                .setTooltip(Tooltip.create(txt(ui("editor.all_configs_tip"))));
         if (simulation != null) {
-            button(width - 66, 172, 60, "红石脉冲", () -> simulation.pulses++).active =
+            button(sidebar, 172, sidebarWidth, ui("simulation.pulse"), () -> simulation.pulses++).active =
                     !simulation.stopped;
             button(
-                    width - 66,
+                    sidebar,
                     192,
                     28,
                     simulation.paused ? "▶" : "| |",
@@ -230,15 +244,15 @@ final class EditorScreen extends EditorPanel {
                         simulation.togglePause();
                         rebuildWidgets();
                     });
-            button(width - 36, 192, 30, "停止", this::stopSimulation);
+            button(width - 36, 192, 30, ui("simulation.stop"), this::stopSimulation);
         }
-        canvas.viewport(5, 48, width - 77, height - 84);
-        if (!scene.errors().isEmpty()) info = "磁盘有语法错误，点「磁盘代码」查看";
+        canvas.viewport(5, 48, width - sidebarWidth - 17, height - 84);
+        if (!scene.errors().isEmpty()) info = ui("editor.syntax_error");
     }
 
     private void startSimulation(boolean inventory) {
         if (!scene.errors().isEmpty()) {
-            info = scene.errors();
+            info = EditorError.decode(scene.errors()).getString();
             return;
         }
         // Match the save preview's automatic pairing without changing the player's draft.
@@ -263,7 +277,7 @@ final class EditorScreen extends EditorPanel {
     private void addLabel() {
         String value = input.getValue().strip();
         if (!validLabel(value) || scene.owners().containsKey(value)) {
-            info = "请输入有效标签名";
+            info = ui("label.invalid");
             return;
         }
         design.labels.computeIfAbsent(value, k -> new LinkedHashSet<>());
@@ -306,7 +320,7 @@ final class EditorScreen extends EditorPanel {
         mx = x;
         my = y;
         UiTheme.manager(g, 0, 0, width, height);
-        UiTheme.inset(g, 4, 47, width - 75, height - 82, 0xff20282f);
+        UiTheme.inset(g, 4, 47, width - sidebarWidth - 15, height - 82, 0xff20282f);
         tooltipMax = 0;
         var hit = canvas.hit(x, y);
         boolean boxing = press == 0 && Util.getMillis() - pressedAt >= LONG_PRESS;
@@ -327,15 +341,15 @@ final class EditorScreen extends EditorPanel {
                     0xff94e7ae);
         if (simulation != null) simulation.render(g, font, x, y, dt, width);
         super.render(g, x, y, dt);
-        String layerText = canvas.layer == null ? "Y · 全部" : "Y " + canvas.layer;
+        String layerText = canvas.layer == null ? ui("editor.layer_all") : "Y " + canvas.layer;
         g.drawString(
-                font, layerText, width - 36 - font.width(layerText) / 2, 99, UiTheme.TEXT, false);
+                font, layerText, width - 6 - (sidebarWidth + font.width(layerText)) / 2, 99, UiTheme.TEXT, false);
         g.drawString(
                 font,
                 font.plainSubstrByWidth(
                         simulation != null
                                 ? simulation.status()
-                                : info.isEmpty() ? "中键旋转 · Shift 平移 · Ctrl 滚轮缩放" : info,
+                                : info.isEmpty() ? ui("editor.controls") : info,
                         width - 12),
                 7,
                 height - 34,
@@ -371,9 +385,9 @@ final class EditorScreen extends EditorPanel {
                                             flowText(dir)
                                                     + " · "
                                                     + switch (f.mode()) {
-                                                        case ALL -> "不过滤";
-                                                        case ALLOW -> "白名单";
-                                                        case DENY -> "黑名单";
+                                                        case ALL -> ui("filter.all");
+                                                        case ALLOW -> ui("filter.allow");
+                                                        case DENY -> ui("filter.deny");
                                                     }
                                                     + (f.ids().isEmpty()
                                                             ? ""
@@ -407,12 +421,10 @@ final class EditorScreen extends EditorPanel {
                 var page = new ArrayList<>(lines.subList(tooltipFirst, tooltipFirst + rows));
                 page.add(
                         txt(
-                                (member(hit) && simulation == null ? "Shift + 滚轮查看 · " : "滚轮查看 · ")
-                                        + (tooltipFirst + 1)
-                                        + "–"
-                                        + (tooltipFirst + rows)
-                                        + " / "
-                                        + lines.size()));
+                                ui(
+                                        member(hit) && simulation == null
+                                                ? "editor.shift_scroll_tip" : "editor.scroll_tip",
+                                        tooltipFirst + 1, tooltipFirst + rows, lines.size())));
                 g.renderComponentTooltip(font, page, x, y);
             } else g.renderComponentTooltip(font, lines, x, y);
         }
@@ -507,11 +519,11 @@ final class EditorScreen extends EditorPanel {
     private void openFilter() {
         press = -1;
         if (anchor == null || types(anchor).isEmpty()) {
-            info = "此面没有可配置的资源";
+            info = ui("editor.no_resources");
             return;
         }
         if (!member(anchor)) {
-            info = "先左键添加当前标签";
+            info = ui("label.assign_first");
             return;
         }
         var candidates = types(anchor);
@@ -543,7 +555,7 @@ final class EditorScreen extends EditorPanel {
                     if (canvas.focus != null) canvas.focus(null);
                     else if (anchor != null && scene.blocks().get(anchor.pos()).editable())
                         canvas.focus(anchor.pos());
-                    info = canvas.focus == null ? "已取消聚焦" : "已聚焦 · 中键旋转查看背面";
+                    info = ui(canvas.focus == null ? "editor.unfocused" : "editor.focused");
                     return true;
                 }
                 pending = new Click(label, anchor, x, y, Util.getMillis());
@@ -551,7 +563,7 @@ final class EditorScreen extends EditorPanel {
             }
             finishClick();
             if (label == null) {
-                info = "先添加或选择顶部的标签";
+                info = ui("label.required");
                 return true;
             }
             Set<Long> targets;
@@ -566,10 +578,10 @@ final class EditorScreen extends EditorPanel {
             var members = design.labels.get(label);
             if (remove) targets.forEach(p -> design.unassign(label, p));
             else members.addAll(targets);
-            info = label + " · " + members.size() + " 个方块";
+            info = ui("label.count", label, members.size());
         } else if (anchor != null && !types(anchor).isEmpty()) {
             if (!member(anchor)) {
-                info = "先左键添加当前标签";
+                info = ui("label.assign_first");
                 return true;
             }
             String type = type(anchor);
@@ -584,7 +596,7 @@ final class EditorScreen extends EditorPanel {
                     design.set(label, pos, anchor.side(), type, current.withFlow(next));
                     applied++;
                 }
-                info = flowText(next) + " · 已应用 " + applied + " · 跳过 " + (members.size() - applied);
+                info = ui("editor.batch_result", flowText(next), applied, members.size() - applied);
             } else {
                 boolean supported = scene.supports(anchor.pos(), anchor.side(), type);
                 if (!supported) next = Flow.NONE;
@@ -655,7 +667,7 @@ final class EditorScreen extends EditorPanel {
             minecraft.setScreen(
                     new ConfirmScreen(
                             ok -> minecraft.setScreen(ok ? parent : this),
-                            txt("放弃未保存的编辑？"),
-                            txt("磁盘上仍保留上次保存的内容。")));
+                            txt(ui("editor.discard")),
+                            txt(ui("editor.discard_detail"))));
     }
 }

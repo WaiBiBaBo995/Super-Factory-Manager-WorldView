@@ -13,6 +13,7 @@ import ca.teamdman.sfml.ast.Program;
 import ca.teamdman.sfml.program_builder.ProgramBuilder;
 
 import net.minecraft.core.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -20,7 +21,6 @@ import net.minecraft.world.level.block.Block;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.stream.Collectors;
 
 public final class FactoryServer {
     public record View(Scene scene, Map<String, Set<Long>> diskLabels) {}
@@ -105,12 +105,16 @@ public final class FactoryServer {
         return nodes;
     }
 
-    private static String diagnostics(String source) {
-        if (source.isBlank()) return "";
+    private static Component diagnostics(String source) {
+        if (source.isBlank()) return Component.empty();
         var build = new ProgramBuilder(source).build();
-        return build.metadata().errors().stream()
-                .map(c -> MutableComponent.create(c).getString())
-                .collect(Collectors.joining("\n"));
+        var diagnostics = build.metadata().errors();
+        var text = Component.empty();
+        for (var diagnostic : diagnostics) {
+            if (!text.getSiblings().isEmpty()) text.append("\n");
+            text.append(MutableComponent.create(diagnostic));
+        }
+        return text;
     }
 
     static void handle(ServerPlayer player, String action, String json) {
@@ -123,17 +127,18 @@ public final class FactoryServer {
                             instanceof ManagerBlockEntity manager)
                     || manager != menu.CONTAINER
                     || !manager.stillValid(player))
-                throw new IllegalArgumentException("管理器已关闭或不可编辑");
+                throw new EditorError("manager_closed");
             var disk = manager.getDisk();
             if (disk == null || !(disk.getItem() instanceof DiskItem))
-                throw new IllegalArgumentException("请先插入工厂磁盘");
+                throw new EditorError("insert_disk");
             String source = manager.getProgramStringOrEmptyIfNull(), data = archive(disk);
             var assignments = labels(disk);
             if (action.equals("open")) {
                 if (Integer.parseInt(json) != menu.containerId) return;
                 var archive =
                         data.isEmpty() ? null : JSON.fromJson(data, ProgramEditor.Archive.class);
-                String errors = diagnostics(source);
+                var diagnostics = diagnostics(source);
+                String errors = diagnostics.getSiblings().isEmpty() ? "" : EditorError.encode(diagnostics);
                 var editor =
                         new ProgramEditor(errors.isEmpty() ? source : "", assignments, archive);
                 var view =
@@ -177,8 +182,8 @@ public final class FactoryServer {
                             && s.source.equals(source)
                             && s.archive.equals(data)
                             && s.labels.equals(assignments),
-                    "磁盘已改变，请重新打开世界编辑器");
-            require(s.view.scene.errors().isEmpty(), "请先在 SFM 文本编辑器修正程序错误");
+                    "disk_changed");
+            require(s.view.scene.errors().isEmpty(), "fix_syntax");
             if (sim && (action.equals("advance") || action.equals("stop"))) {
                 var run = simulations.get(player);
                 if (run == null || !run.id.equals(command.id())) return;
@@ -193,9 +198,9 @@ public final class FactoryServer {
             var current = scan(manager);
             validate(edit.design, s.view.scene, current);
             var output = s.editor.compile(edit.design);
-            require(output.program().length() <= Program.MAX_PROGRAM_LENGTH, "程序超过 SFM 磁盘长度上限");
-            String problem = diagnostics(output.program());
-            require(problem.isEmpty(), problem);
+            require(output.program().length() <= Program.MAX_PROGRAM_LENGTH, "program_too_long");
+            var problem = diagnostics(output.program());
+            if (!problem.getSiblings().isEmpty()) throw new EditorError(problem);
             if (sim) {
                 require(
                         current.keySet().equals(s.view.scene.blocks().keySet())
@@ -207,8 +212,8 @@ public final class FactoryServer {
                                                                         .blocks()
                                                                         .get(e.getKey())
                                                                         .editable()),
-                        "线缆网络已改变，请重新打开世界编辑器");
-                require(command.id() != null && command.id().length() <= 64, "模拟会话无效");
+                        "network_changed");
+                require(command.id() != null && command.id().length() <= 64, "simulation_session");
                 Map<String, Set<Long>> all = new LinkedHashMap<>(edit.design.labels);
                 all.putAll(output.helpers());
                 var run =
@@ -240,7 +245,7 @@ public final class FactoryServer {
                                     new ProgramEditor.Archive(
                                             output.program(), edit.design, output.owners()))
                             .getBytes(StandardCharsets.UTF_8);
-            require(saved.length < 1024 * 1024, "设计数据过大");
+            require(saved.length < 1024 * 1024, "design_too_large");
             next.getOrCreateTag().putByteArray(KEY, saved);
             manager.setItem(0, next);
             menu.broadcastChanges();
@@ -259,33 +264,33 @@ public final class FactoryServer {
                                         0,
                                         Long.MAX_VALUE,
                                         List.of(),
-                                        Objects.toString(ex.getMessage(), "模拟失败"))));
+                                        EditorError.encode(EditorError.describe(ex, "simulation_failed")))));
                 return;
             }
-            Wire.reply(player, "error", Objects.toString(ex.getMessage(), "编辑数据无效"));
+            Wire.reply(player, "error", EditorError.encode(EditorError.describe(ex, "invalid_edit")));
         }
     }
 
     private static void require(boolean ok, String error) {
-        if (!ok) throw new IllegalArgumentException(error);
+        if (!ok) throw new EditorError(error);
     }
 
     private static void validate(Design d, Scene original, Map<Long, Node> now) {
-        require(d.labels.size() <= 4096 && d.routes.size() <= 2048, "标签或线路过多");
+        require(d.labels.size() <= 4096 && d.routes.size() <= 2048, "label_route_limit");
         d.migrateRoutes();
-        require(d.triggers.size() <= 2048, "触发块过多");
+        require(d.triggers.size() <= 2048, "trigger_limit");
         int rows = 0;
         Set<String> ids = new HashSet<>();
         for (var t : d.triggers) {
-            require(t.id != null && t.id.length() <= 80 && ids.add(t.id), "重复的触发块标识");
+            require(t.id != null && t.id.length() <= 80 && ids.add(t.id), "duplicate_trigger");
             for (var row : t.steps) {
-                require(++rows <= 4096, "线路过多");
+                require(++rows <= 4096, "route_limit");
                 if (row.route() == null)
                     require(
                             row.forget() != null && d.labels.keySet().containsAll(row.forget()),
-                            "遗忘标签无效");
+                            "forget_labels");
             }
-            require(t.pulse || t.ticks >= original.minimumTicks(t), "定时触发间隔低于服务器配置");
+            require(t.pulse || t.ticks >= original.minimumTicks(t), "trigger_minimum");
         }
         d.syncRoutes();
         Set<String> names = new HashSet<>(original.design().labels.keySet());
@@ -296,12 +301,12 @@ public final class FactoryServer {
             require(
                     original.design().labels.containsKey(label)
                             || validLabel(label) && !original.owners().containsKey(label),
-                    "标签名无效");
+                    "invalid_label");
             Set<Long> changed = new HashSet<>(old);
             changed.addAll(next);
             for (long p : changed)
                 if (old.contains(p) != next.contains(p))
-                    require(editable(p, original, now), "标签目标已离开线缆网络");
+                    require(editable(p, original, now), "label_target");
         }
         for (var r : d.routes)
             require(
@@ -309,7 +314,7 @@ public final class FactoryServer {
                             && d.labels.containsKey(r.to())
                             && validId(r.type())
                             && r.ticks() > 0,
-                    "无效线路");
+                    "invalid_route");
         var configured = new HashSet<>(d.labelFaces.keySet());
         configured.addAll(original.design().labelFaces.keySet());
         for (String label : configured) {
@@ -322,9 +327,9 @@ public final class FactoryServer {
                 var sides = changes.getOrDefault(p, Map.of());
                 require(
                         sides.isEmpty() || d.labels.getOrDefault(label, Set.of()).contains(p),
-                        "方块未分配到配置所属标签");
+                        "unassigned_block");
                 if (old.equals(sides)) continue;
-                require(editable(p, original, now), "设备已变更，请重新打开");
+                require(editable(p, original, now), "device_changed");
                 for (var side : sides.entrySet())
                     for (var type : side.getValue().entrySet()) {
                         var rule = type.getValue();
@@ -345,14 +350,14 @@ public final class FactoryServer {
                                                                                 .allMatch(
                                                                                         Design
                                                                                                 ::validId)),
-                                "过滤规则无效");
+                                "invalid_filter");
                         require(
                                 rule.flow() == Flow.NONE
                                         || now.get(p)
                                                 .types()
                                                 .getOrDefault(side.getKey(), List.of())
                                                 .contains(type.getKey()),
-                                "该面不再支持选定资源");
+                                "unsupported_face");
                     }
             }
         }

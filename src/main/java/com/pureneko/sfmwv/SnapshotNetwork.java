@@ -10,6 +10,7 @@ import ca.teamdman.sfm.common.registry.registration.SFMResourceTypes;
 import ca.teamdman.sfm.common.resourcetype.ResourceType;
 
 import net.minecraft.core.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
@@ -32,7 +33,7 @@ final class SnapshotNetwork extends CableNetwork {
     private final Map<Key, Object> handlers = new HashMap<>();
     private final Map<Key, Integer> slotCounts = new HashMap<>();
     private final Set<Key> available = new HashSet<>();
-    private final Map<Key, String> errors = new HashMap<>();
+    private final Map<Key, Component> errors = new HashMap<>();
     final List<Move> moves = new ArrayList<>();
     final Set<Port> full = new LinkedHashSet<>();
     private Port extracted;
@@ -122,7 +123,7 @@ final class SnapshotNetwork extends CableNetwork {
                         continue;
                     }
                     if (unopened) {
-                        errors.put(key, "尚未开启的战利品容器");
+                        errors.put(key, EditorError.message("loot_container"));
                         continue;
                     }
                     try {
@@ -130,7 +131,7 @@ final class SnapshotNetwork extends CableNetwork {
                                 || handler instanceof IEnergyStorage
                                 || handler instanceof IFluidHandler
                                 || ChemicalSnapshot.supportsIfLoaded(handler)))
-                            throw new IllegalArgumentException("未支持的库存接口 " + type.displayAsCode());
+                            throw new EditorError("inventory_interface", type.displayAsCode());
                         Bank bank = new Bank(type, key, handler, owner);
                         probes.add(new Probe(key, handler, bank, owner));
                         var variants = samples.computeIfAbsent(type, k -> new ArrayList<>());
@@ -139,7 +140,7 @@ final class SnapshotNetwork extends CableNetwork {
                                     && variants.stream().noneMatch(v -> bank.same(v, c.value)))
                                 variants.add(bank.count(c.value, 1));
                     } catch (IllegalArgumentException ex) {
-                        errors.put(key, ex.getMessage());
+                        errors.put(key, EditorError.describe(ex, "simulation_failed"));
                     }
                 }
             }
@@ -177,13 +178,14 @@ final class SnapshotNetwork extends CableNetwork {
             Direction face,
             TranslatableLogger logger) {
         Key key = new Key(kind, pos.asLong(), face);
-        if (errors.containsKey(key))
-            throw new IllegalArgumentException(errors.get(key) + " · " + pos.toShortString());
+        var error = errors.get(key);
+        if (error != null)
+            throw new EditorError(EditorError.message("at_position", error, pos.toShortString()));
         Bank view = banks.get(key);
         if (view != null && view.layout != 0) {
             Integer used = accessedLayouts.putIfAbsent(new Device(key.pos, key.kind), view.layout);
             if (used != null && used != view.layout)
-                throw new IllegalArgumentException("该设备多个面的库存映射无法确认 · " + pos.toShortString());
+                throw new EditorError("face_mapping", pos.toShortString());
         }
         if (buffers.contains(key.pos)) {
             for (var e : cells.entrySet())
@@ -236,7 +238,7 @@ final class SnapshotNetwork extends CableNetwork {
             port = new Port(key.pos, key.face == null ? "default" : FactoryServer.side(key.face));
             int n = type.getSlots(handler);
             if (n < 0 || n > 4096 || work + n > 200000)
-                throw new IllegalArgumentException("快照槽位过多");
+                throw new EditorError("snapshot_slots");
             work += n;
             slots = new Cell[n];
             extract = new long[n];
@@ -290,7 +292,7 @@ final class SnapshotNetwork extends CableNetwork {
                 if (c.capacity != cap
                         || amount(c.value) != amount(v)
                         || !empty(v) && !same(c.value, v))
-                    throw new IllegalArgumentException("该设备各面的槽位映射不同，无法可靠复制");
+                    throw new EditorError("slot_mapping");
                 slots[i] = c;
             }
         }
@@ -300,7 +302,7 @@ final class SnapshotNetwork extends CableNetwork {
                 Cell c = slots[i];
                 Object original = c.value;
                 if (work + variants.size() > 2000000)
-                    throw new IllegalArgumentException("库存种类和槽位组合超过快照上限");
+                    throw new EditorError("snapshot_variants");
                 work += variants.size();
                 boolean plain =
                         owner instanceof net.minecraft.world.Container
@@ -393,7 +395,7 @@ final class SnapshotNetwork extends CableNetwork {
             for (var rule : sidedExtraction.get(i).entrySet())
                 if (same(rule.getKey(), c.value) && !rule.getValue()) return type.getEmptyStack();
             long limit = extract[i];
-            if (limit < 0) throw new IllegalArgumentException("无法从初始空槽推断该面的提取规则");
+            if (limit < 0) throw new EditorError("extract_rule");
             n = Math.min(limit, Math.min(n, amount(c.value)));
             Object v = count(c.value, n);
             if (!simulate && n > 0) {
@@ -412,12 +414,12 @@ final class SnapshotNetwork extends CableNetwork {
                 return v;
             }
             long limit = limit(i, v);
-            if (limit < 0) throw new IllegalArgumentException("初始占用槽的接收规则无法从快照推断");
+            if (limit < 0) throw new EditorError("insert_rule");
             long n = Math.min(limit, Math.min(room, amount(v)));
             if (!simulate && n > 0) {
                 c.value = count(v, amount(c.value) + n);
                 if (extracted != null) {
-                    if (moves.size() >= 4096) throw new IllegalArgumentException("单条语句运输批次超过上限");
+                    if (moves.size() >= 4096) throw new EditorError("move_limit");
                     moves.add(
                             new Move(
                                     extracted,

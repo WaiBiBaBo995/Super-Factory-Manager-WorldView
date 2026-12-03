@@ -1,5 +1,7 @@
 package com.pureneko.sfmwv.client;
 
+import static com.pureneko.sfmwv.client.DisplayNames.ui;
+
 import static com.pureneko.sfmwv.SimulationFrame.*;
 
 import com.pureneko.sfmwv.*;
@@ -121,7 +123,7 @@ final class SimulationOverlay {
         }
     }
 
-    private String failure = "", status = "正在读取工厂…";
+    private String failure = "", status = ui("simulation.reading");
 
     SimulationOverlay(Design.Scene scene, WorldCanvas canvas) {
         this.scene = scene;
@@ -145,8 +147,9 @@ final class SimulationOverlay {
         tick = clock = frame.tick();
         due = frame.nextTick();
         queue.addAll(frame.lines());
-        failure = frame.error();
-        if (history.isEmpty()) status = due == Long.MAX_VALUE ? "等待红石脉冲" : "等待触发";
+        failure = EditorError.decode(frame.error()).getString();
+        if (history.isEmpty())
+            status = ui(due == Long.MAX_VALUE ? "simulation.wait_pulse" : "simulation.wait_trigger");
     }
 
     void step() {
@@ -157,7 +160,7 @@ final class SimulationOverlay {
             history.addLast(line);
             while (history.size() > 5) history.removeFirst();
             prepare(line);
-            status = "t=" + tick + (line.note().isEmpty() ? "" : " · " + line.note());
+            status = "t=" + tick + (line.note().isEmpty() ? "" : " · " + ui(line.note()));
             return;
         }
         if (!failure.isEmpty()) {
@@ -251,7 +254,7 @@ final class SimulationOverlay {
         if (!history.isEmpty()) {
             Line active = history.getLast();
             for (Port p : active.highlights())
-                dot(g, point(p), active.note().contains("满") ? 0xfff09a44 : 0xff75ef5e, 3);
+                dot(g, point(p), active.note().equals(Line.DESTINATION_FULL) ? 0xfff09a44 : 0xff75ef5e, 3);
             for (var move : active.moves()) {
                 var nodes = path(move);
                 if (nodes.size() < 2) continue;
@@ -328,7 +331,7 @@ final class SimulationOverlay {
                                     title,
                                     Component.literal(
                                             move.amount() < 0
-                                                    ? "可能流向"
+                                                    ? ui("simulation.possible_flow")
                                                     : DisplayNames.type(move.type())
                                                             + " × "
                                                             + move.amount()),

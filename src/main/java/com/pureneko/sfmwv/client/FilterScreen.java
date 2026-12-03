@@ -1,5 +1,7 @@
 package com.pureneko.sfmwv.client;
 
+import static com.pureneko.sfmwv.client.DisplayNames.ui;
+
 import static com.pureneko.sfmwv.client.EditorScreen.txt;
 
 import ca.teamdman.sfm.common.registry.registration.SFMResourceTypes;
@@ -45,7 +47,7 @@ public final class FilterScreen extends EditorPanel {
             List<String> types,
             String type,
             boolean bulk) {
-        super(txt(bulk ? "批量面过滤器" : "面过滤器"));
+        super(txt(ui(bulk ? "filter.batch" : "filter.face")));
         this.bulk = bulk;
         this.editor = editor;
         this.label = editor.currentLabel();
@@ -136,7 +138,7 @@ public final class FilterScreen extends EditorPanel {
             var current = editor.design.get(label, target, side, type);
             editor.design.set(label, target, side, type, current.withFilter(direction(), draft));
         }
-        info = "已应用到 " + changes.size() + " 个方块";
+        info = ui("filter.applied", changes.size());
         rebuildWidgets();
     }
 
@@ -165,7 +167,7 @@ public final class FilterScreen extends EditorPanel {
         setting(s.mode() == Design.Mode.ALL ? Design.Mode.ALLOW : s.mode(), ids);
         choices = List.of();
         offset = Math.max(0, ids.size() - visibleRows());
-        info = "已添加 " + id;
+        info = ui("filter.added", id);
         rebuildWidgets();
     }
 
@@ -198,7 +200,7 @@ public final class FilterScreen extends EditorPanel {
         else {
             choices = List.copyOf(options);
             offset = 0;
-            info = options.isEmpty() ? "容器内没有此类资源" : "选择容器中的资源";
+            info = ui(options.isEmpty() ? "filter.none_found" : "filter.choose_resource");
         }
     }
 
@@ -216,7 +218,7 @@ public final class FilterScreen extends EditorPanel {
         int controls = y + 22 + headerExtra();
         if (bulk) {
             countTargets();
-            button(x + 4, controls, w / 2 - 5, "应用到 " + changes.size() + " 个方块", this::apply)
+            button(x + 4, controls, w / 2 - 5, ui("filter.apply_count", changes.size()), this::apply)
                             .active =
                     !changes.isEmpty();
         } else
@@ -236,9 +238,9 @@ public final class FilterScreen extends EditorPanel {
                 controls,
                 w / 2 - 5,
                 switch (setting().mode()) {
-                    case ALL -> "不过滤";
-                    case ALLOW -> "白名单";
-                    case DENY -> "黑名单";
+                    case ALL -> ui("filter.all");
+                    case ALLOW -> ui("filter.allow");
+                    case DENY -> ui("filter.deny");
                 },
                 () -> {
                     var s = setting();
@@ -248,7 +250,7 @@ public final class FilterScreen extends EditorPanel {
         if (tabHeight() > 0) {
             for (var dir : List.of(Design.Flow.INPUT, Design.Flow.OUTPUT)) {
                 int left = x + 4 + (dir == Design.Flow.INPUT ? 0 : w / 2 - 1);
-                var name = dir == Design.Flow.INPUT ? "输入（从此面提取）" : "输出（向此面送入）";
+                var name = ui(dir == Design.Flow.INPUT ? "filter.extraction" : "filter.insertion");
                 var button =
                         addRenderableWidget(
                                 UiTheme.button(
@@ -266,7 +268,7 @@ public final class FilterScreen extends EditorPanel {
                 if (tab == dir) UiTheme.select(button);
             }
         }
-        button(x + w - 39, y + 4, 35, bulk ? "关闭" : "返回", this::onClose);
+        button(x + w - 39, y + 4, 35, ui(bulk ? "common.close" : "common.back"), this::onClose);
     }
 
     private String compactId(String id, int maxWidth) {
@@ -315,12 +317,7 @@ public final class FilterScreen extends EditorPanel {
                     false);
             g.drawString(
                     font,
-                    "可用 "
-                            + eligible
-                            + " · 不同 "
-                            + changes.size()
-                            + " · 跳过 "
-                            + (editor.design.labels.get(label).size() - eligible),
+                    ui("filter.batch_counts", eligible, changes.size(), editor.design.labels.get(label).size() - eligible),
                     x + 5,
                     y + 33,
                     UiTheme.MUTED,
@@ -338,7 +335,7 @@ public final class FilterScreen extends EditorPanel {
         if (entries.isEmpty())
             g.drawWordWrap(
                     font,
-                    txt("从物品栏点击添加，或从 JEI 拖入此处"),
+                    txt(ui("filter.pick_item")),
                     x + 7,
                     area.getY() + 3,
                     w - 14,
@@ -369,7 +366,7 @@ public final class FilterScreen extends EditorPanel {
         }
         g.drawString(
                 font,
-                font.plainSubstrByWidth(info.isEmpty() ? "物品栏" : info, w - 8),
+                font.plainSubstrByWidth(info.isEmpty() ? ui("filter.inventory") : info, w - 8),
                 x + 4,
                 iy - 11,
                 UiTheme.MUTED,

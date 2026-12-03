@@ -35,9 +35,7 @@ final class ChemicalSnapshot {
                         case "sfm:infusion" -> mekanism.api.chemical.infuse.IInfusionHandler.class;
                         case "sfm:pigment" -> mekanism.api.chemical.pigment.IPigmentHandler.class;
                         case "sfm:slurry" -> mekanism.api.chemical.slurry.ISlurryHandler.class;
-                        default ->
-                                throw new IllegalArgumentException(
-                                        "未支持的化学品 " + b.type.displayAsCode());
+                        default -> throw new EditorError("chemical_type", b.type.displayAsCode());
                     };
             return Proxy.newProxyInstance(
                     api.getClassLoader(),
@@ -52,7 +50,7 @@ final class ChemicalSnapshot {
                             case "getTankCapacity" -> b.slots[(int) args[0]].capacity;
                             case "getEmptyStack" -> b.type.getEmptyStack();
                             case "setChemicalInTank" ->
-                                    throw new UnsupportedOperationException("不支持直接替换化学储罐");
+                                    throw new EditorError("chemical_replace");
                             case "isValid" -> b.limit((int) args[0], args[1]) != 0;
                             case "insertChemical" -> {
                                 if (args.length != 3)
