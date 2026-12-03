@@ -1,5 +1,7 @@
 # Super Factory Manager WorldView
 
+**简体中文** · [English](README.en.md)
+
 Minecraft 1.20.1 Forge，模组版本 1.0.0，modid `sfmwv`，包名 `com.pureneko.sfmwv`。客户端和服务端安装对应的 WorldView 与官方 SFM 4.34.0。开发加载器版本 47.4.28，Java 17。
 
 可选联动开发版本为 JEI 15.75.0.244、MezzConfig 0.7.1、Mekanism 10.4.16.80、Immersive Engineering 10.2.0-183。
